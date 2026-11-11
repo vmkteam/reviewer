@@ -13,7 +13,7 @@
       :class="statusId === StatusFalsePositive
         ? 'bg-red-50 border-red-300 text-red-700 font-medium dark:bg-red-950 dark:border-red-700 dark:text-red-300'
         : 'border-edge text-fg-subtle hover:border-red-300 hover:text-red-600 hover:bg-red-50/50 dark:hover:border-red-700 dark:hover:text-red-400 dark:hover:bg-red-950/50'"
-      title="False positive"
+      title="False positive (a reason comment is required)"
       @click="$emit('feedback', statusId === StatusFalsePositive ? StatusEnabled : StatusFalsePositive)"
     >FP</button>
     <button

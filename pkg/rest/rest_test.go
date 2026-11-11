@@ -32,11 +32,12 @@ func newTestHandler(t *testing.T) *Handler {
 }
 
 // callInstructionsHandler builds a fresh Echo context with `:id` set to param
-// and runs ProjectInstructionsMarkdown against a real-DB Handler.
-func callInstructionsHandler(t *testing.T, h *Handler, param string) (*httptest.ResponseRecorder, error) {
+// and the given raw query, and runs ProjectInstructionsMarkdown against a
+// real-DB Handler.
+func callInstructionsHandler(t *testing.T, h *Handler, param, query string) (*httptest.ResponseRecorder, error) {
 	t.Helper()
 	e := echo.New()
-	req := httptest.NewRequest(http.MethodGet, "/v1/rpc/project-instructions-"+param, nil)
+	req := httptest.NewRequest(http.MethodGet, "/v1/rpc/project-instructions-"+param+"?"+query, nil)
 	rec := httptest.NewRecorder()
 	c := e.NewContext(req, rec)
 	c.SetParamNames("id")
@@ -61,7 +62,7 @@ func TestDBProjectInstructionsMarkdown_BadRequest(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			_, err := callInstructionsHandler(t, h, tc.param)
+			_, err := callInstructionsHandler(t, h, tc.param, "")
 			var httpErr *echo.HTTPError
 			require.ErrorAs(t, err, &httpErr)
 			assert.Equal(t, http.StatusBadRequest, httpErr.Code)
@@ -73,7 +74,7 @@ func TestDBProjectInstructionsMarkdown_NotFound(t *testing.T) {
 	h := newTestHandler(t)
 
 	// 999999 is never a real project id in the test DB.
-	_, err := callInstructionsHandler(t, h, "999999.md")
+	_, err := callInstructionsHandler(t, h, "999999.md", "")
 	var httpErr *echo.HTTPError
 	require.ErrorAs(t, err, &httpErr)
 	assert.Equal(t, http.StatusNotFound, httpErr.Code)
@@ -88,13 +89,13 @@ func TestDBProjectInstructionsMarkdown_OK(t *testing.T) {
 	// rather than via newTestHandler.
 	h := NewHandler(dbc, nil, "http://localhost", nil)
 
-	rec, err := callInstructionsHandler(t, h, strconv.Itoa(pr.ID)+".md")
+	rec, err := callInstructionsHandler(t, h, strconv.Itoa(pr.ID)+".md", "")
 	require.NoError(t, err)
 	assert.Equal(t, http.StatusOK, rec.Code)
 	assert.Equal(t, "text/markdown; charset=utf-8", rec.Header().Get("Content-Type"))
 
 	body := rec.Body.String()
-	assert.Contains(t, body, "# Project review rules from accepted risks")
+	assert.Contains(t, body, "# Project review rules from review verdicts")
 	// projectKey is a token for /v1/prompt/:projectKey/ — must not leak via
 	// the no-auth instructions endpoint (regression guard).
 	assert.NotContains(t, body, pr.ProjectKey)
@@ -125,7 +126,7 @@ func TestDBProjectInstructionsMarkdown_RendersIgnoredIssues(t *testing.T) {
 
 	h := NewHandler(dbc, nil, "http://localhost", nil)
 
-	rec, err := callInstructionsHandler(t, h, strconv.Itoa(pr.ID)+".md")
+	rec, err := callInstructionsHandler(t, h, strconv.Itoa(pr.ID)+".md", "")
 	require.NoError(t, err)
 	assert.Equal(t, http.StatusOK, rec.Code)
 
@@ -268,4 +269,34 @@ func TestNotifySlackLinksMergeRequest(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("no slack notification sent")
 	}
+}
+
+func TestDBProjectInstructionsMarkdown_RebuildIncludesArchived(t *testing.T) {
+	dbc, _ := dbtest.Setup(t)
+	ensureIssueStatuses(t, dbc)
+
+	pr, prCl := dbtest.Project(t, dbc, nil, dbtest.WithProjectRelations, dbtest.WithFakeProject)
+	t.Cleanup(prCl)
+
+	rm := reviewer.NewReviewManager(dbc)
+	rv := seedIssuesForProject(t, rm, reviewer.NewProject(pr))
+	t.Cleanup(func() { cleanupReview(t, dbc, rv) })
+
+	title := rv.ReviewFiles[0].Issues[0].Title
+	_, err := rm.SetFeedback(t.Context(), rv.ReviewFiles[0].Issues[0].ID, db.StatusIgnored)
+	require.NoError(t, err)
+	_, err = rm.ArchiveProjectAcceptedRisks(t.Context(), pr.ID)
+	require.NoError(t, err)
+
+	h := NewHandler(dbc, nil, "http://localhost", nil)
+
+	rec, err := callInstructionsHandler(t, h, strconv.Itoa(pr.ID)+".md", "")
+	require.NoError(t, err)
+	assert.Equal(t, http.StatusOK, rec.Code)
+	assert.NotContains(t, rec.Body.String(), title, "archived risk is left out by default")
+
+	rec, err = callInstructionsHandler(t, h, strconv.Itoa(pr.ID)+".md", "rebuild=1")
+	require.NoError(t, err)
+	assert.Equal(t, http.StatusOK, rec.Code)
+	assert.Contains(t, rec.Body.String(), title, "rebuild exports every verdict, archived included")
 }

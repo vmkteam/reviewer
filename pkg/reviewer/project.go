@@ -5,8 +5,11 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+	"time"
 
 	"reviewsrv/pkg/db"
+
+	"github.com/go-pg/pg/v10"
 )
 
 // EnvTrackerToken is the env var reviewctl exports the task-tracker token into
@@ -257,12 +260,22 @@ func (pm *ProjectManager) createPrompt(ctx context.Context, pr *Project, tokenEn
 	return b.String(), nil
 }
 
-// acceptedRisks returns dismissed issues (false positive + ignored) for the project.
+// archivedRiskPromptWindow keeps freshly archived risks in the review prompt:
+// one MR is reviewed several times over days, and a risk archived while its MR
+// is open must not resurface on the next run. Risks archived earlier are
+// already folded into the project instructions.
+const archivedRiskPromptWindow = 14 * 24 * time.Hour
+
+// acceptedRisks returns dismissed issues (false positive + ignored) for the
+// project, except those archived longer than archivedRiskPromptWindow ago.
 func (pm *ProjectManager) acceptedRisks(ctx context.Context, projectID int) (Issues, error) {
 	search := &db.IssueSearch{
 		StatusIDs:       []int{db.StatusFalsePositive, db.StatusIgnored},
 		ReviewProjectID: &projectID,
 	}
+	search.With("(?.? IS NULL OR ?.? > ?)",
+		pg.Ident("t"), pg.Ident(db.Columns.Issue.ArchivedAt),
+		pg.Ident("t"), pg.Ident(db.Columns.Issue.ArchivedAt), time.Now().Add(-archivedRiskPromptWindow))
 
 	issues, err := pm.reviewRepo.IssuesByFilters(ctx, search, db.PagerNoLimit,
 		db.WithColumns(db.TableColumns, db.Columns.Issue.Review),

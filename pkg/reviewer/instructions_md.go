@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"slices"
 	"text/template"
+
+	"reviewsrv/pkg/db"
 )
 
 //go:embed instructions_md.tmpl
@@ -21,27 +23,43 @@ type reviewTypeGroup struct {
 }
 
 type instructionsMarkdownData struct {
-	Project   *Project
-	Groups    []reviewTypeGroup
-	Total     int
-	Truncated bool
-	Limit     int
+	Project       *Project
+	Instructions  string
+	Groups        []reviewTypeGroup
+	Total         int
+	Valid         int
+	FalsePositive int
+	Ignored       int
+	Truncated     bool
+	Limit         int
 }
 
-// BuildInstructionsMarkdown renders ignored issues of a project as a markdown
-// document for an LLM to synthesize project-specific review instructions.
+// BuildInstructionsMarkdown renders the project's current instructions and its
+// issues with a team verdict (Valid, False positive, Ignored) as a markdown
+// document for an LLM to update project-specific review instructions.
 // truncated indicates the issue list was capped at ProjectInstructionsIssueLimit.
 func BuildInstructionsMarkdown(project *Project, issues Issues, truncated bool) (string, error) {
-	groups := groupByReviewType(issues)
+	data := instructionsMarkdownData{
+		Project:      project,
+		Instructions: derefString(project.Instructions),
+		Groups:       groupByReviewType(issues),
+		Total:        len(issues),
+		Truncated:    truncated,
+		Limit:        ProjectInstructionsIssueLimit,
+	}
+	for _, issue := range issues {
+		switch issue.StatusID {
+		case db.StatusValid:
+			data.Valid++
+		case db.StatusFalsePositive:
+			data.FalsePositive++
+		case db.StatusIgnored:
+			data.Ignored++
+		}
+	}
 
 	var buf bytes.Buffer
-	if err := instructionsMarkdownTemplate.Execute(&buf, instructionsMarkdownData{
-		Project:   project,
-		Groups:    groups,
-		Total:     len(issues),
-		Truncated: truncated,
-		Limit:     ProjectInstructionsIssueLimit,
-	}); err != nil {
+	if err := instructionsMarkdownTemplate.Execute(&buf, data); err != nil {
 		return "", fmt.Errorf("render instructions markdown: %w", err)
 	}
 	return buf.String(), nil

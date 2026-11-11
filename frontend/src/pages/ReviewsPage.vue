@@ -89,24 +89,32 @@
       <div class="flex items-center justify-end gap-2 mb-3">
         <button
           type="button"
-          :disabled="!risksCount"
-          :title="!risksCount
-            ? 'No ignored issues to synthesize from'
-            : 'Copy LLM prompt that builds project instructions from ignored issues'"
-          @click="copyProjectInstructions"
-          class="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded-md border border-edge text-fg-secondary hover:text-accent hover:border-accent disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:text-fg-secondary disabled:hover:border-edge transition-colors"
+          title="Copy LLM prompt that updates project instructions from review verdicts: the accepted risks shown here and the Valid findings since the last archive"
+          @click="copyProjectInstructions(false)"
+          class="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded-md border border-edge text-fg-secondary hover:text-accent hover:border-accent transition-colors"
         >
           <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/>
           </svg>
-          {{ instructionsCopied ? 'Copied!' : 'Get Project Instructions' }}
+          {{ instructionsCopied === 'update' ? 'Copied!' : 'Get Project Instructions' }}
+        </button>
+        <button
+          type="button"
+          title="Copy LLM prompt that rebuilds project instructions from every review verdict of the project, archived risks included"
+          @click="copyProjectInstructions(true)"
+          class="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded-md border border-edge text-fg-secondary hover:text-accent hover:border-accent transition-colors"
+        >
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h5M20 20v-5h-5M5.6 15.3A8 8 0 0019.4 13M18.4 8.7A8 8 0 004.6 11"/>
+          </svg>
+          {{ instructionsCopied === 'rebuild' ? 'Copied!' : 'Rebuild Project Instructions' }}
         </button>
         <button
           type="button"
           :disabled="!risksCount || archiving"
           :title="!risksCount
             ? 'No accepted risks to archive'
-            : `Archive ${risksCount} accepted risk${risksCount !== 1 ? 's' : ''} (hides from tab; original status preserved)`"
+            : `Archive ${risksCount} accepted risk${risksCount !== 1 ? 's' : ''} (hides from tab and, after ${ArchivedRiskPromptWindowDays} days, from the review prompt; original status preserved)`"
           @click="archiveRisks"
           class="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded-md border border-edge text-fg-secondary hover:text-accent hover:border-accent disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:text-fg-secondary disabled:hover:border-edge transition-colors"
         >
@@ -159,7 +167,7 @@ import InfoBadge from '../components/InfoBadge.vue'
 import ErrorAlert from '../components/ErrorAlert.vue'
 import ExternalLink from '../components/ExternalLink.vue'
 import IssuesTable from '../components/IssuesTable.vue'
-import { StatusFalsePositive, StatusIgnored } from '../constants/status'
+import { ArchivedRiskPromptWindowDays, StatusFalsePositive, StatusIgnored } from '../constants/status'
 import { useBreadcrumbs } from '../composables/useBreadcrumbs'
 import { useClipboard } from '../composables/useClipboard'
 import { buildProjectInstructionsPrompt } from '../composables/useFixPrompt'
@@ -200,17 +208,17 @@ const expandedIssueId = ref<number | null>(null)
 const { copied: copiedIssueId, copy: copyText } = useClipboard<number>()
 
 const risksFilters = { statusIds: [StatusFalsePositive, StatusIgnored], excludeArchived: true }
-const { copied: instructionsCopied, copy: copyInstructionsText } = useClipboard()
+const { copied: instructionsCopied, copy: copyInstructionsText } = useClipboard<'update' | 'rebuild'>()
 const archiving = ref(false)
 
-function copyProjectInstructions() {
-  copyInstructionsText(buildProjectInstructionsPrompt(projectId))
+function copyProjectInstructions(rebuild: boolean) {
+  copyInstructionsText(buildProjectInstructionsPrompt(projectId, rebuild), rebuild ? 'rebuild' : 'update')
 }
 
 async function archiveRisks() {
   if (archiving.value || !risksCount.value) return
   const n = risksCount.value
-  if (!window.confirm(`Archive ${n} accepted risk${n !== 1 ? 's' : ''}? This hides them from this tab. Original status is preserved.`)) return
+  if (!window.confirm(`Archive ${n} accepted risk${n !== 1 ? 's' : ''}? This hides them from this tab and, after ${ArchivedRiskPromptWindowDays} days, from the review prompt. Original status is preserved.`)) return
 
   archiving.value = true
   try {

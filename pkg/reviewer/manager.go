@@ -406,51 +406,79 @@ func (rm *ReviewManager) ListIssuesByProject(ctx context.Context, search *IssueS
 	return NewIssues(dbIssues), nil
 }
 
-// ProjectInstructionsIssueLimit caps how many ignored issues feed the
-// project-instructions markdown. Long-lived projects accumulate accepted risks
-// over months; without a cap the markdown can exceed practical LLM context
-// budgets and balloon server memory. Caller signals truncation via the
-// returned bool when the cap is hit — recommend the user archive older risks.
+// ProjectInstructionsIssueLimit caps how many issues feed the
+// project-instructions markdown. Long-lived projects accumulate verdicts over
+// months; without a cap the markdown can exceed practical LLM context budgets
+// and balloon server memory. The export keeps the newest issues and signals
+// truncation via the returned bool. Archiving accepted risks after each
+// instructions update keeps the regular export under the cap.
 const ProjectInstructionsIssueLimit = 500
 
-// ListIgnoredIssuesByProject returns up to ProjectInstructionsIssueLimit
-// non-archived ignored issues for a project, sorted by issueId ASC. The bool
-// is true when the limit was hit (more issues exist beyond the returned page).
-func (rm *ReviewManager) ListIgnoredIssuesByProject(ctx context.Context, projectID int) (Issues, bool, error) {
+// ListVerdictIssuesByProject returns up to ProjectInstructionsIssueLimit issues
+// with a team verdict (Valid, False positive, Ignored) of a project, newest
+// first so that the cap drops the oldest ones. Without rebuild it returns the
+// non-archived accepted risks and the Valid issues whose verdict was set after
+// the project's last archive, i.e. what the current instructions have not seen
+// yet. With rebuild it returns every verdict of the project, archived included.
+// The bool is true when the cap was hit.
+func (rm *ReviewManager) ListVerdictIssuesByProject(ctx context.Context, projectID int, rebuild bool) (Issues, bool, error) {
 	search := &IssueSearch{
-		ProjectID:       &projectID,
-		StatusIDs:       []int{db.StatusIgnored},
-		ExcludeArchived: true,
+		ProjectID: &projectID,
+		StatusIDs: []int{db.StatusValid, db.StatusFalsePositive, db.StatusIgnored},
 	}
+	if !rebuild {
+		search.ExcludeArchived = true
+		since, err := rm.lastArchivedAt(ctx, projectID)
+		if err != nil {
+			return nil, false, err
+		}
+		search.ValidProcessedAfter = since
+	}
+
 	// Fetch limit+1 to detect overflow without a separate COUNT roundtrip.
 	dbIssues, err := rm.repo.IssuesByFilters(ctx, search.ToDB(), db.NewPager(0, ProjectInstructionsIssueLimit+1),
 		rm.repo.FullIssue(),
-		db.WithSort(db.SortField{Column: db.Columns.Issue.ID, Direction: db.SortAsc}),
+		db.WithSort(db.SortField{Column: db.Columns.Issue.ID, Direction: db.SortDesc}),
 	)
 	if err != nil {
 		return nil, false, err
 	}
 	truncated := len(dbIssues) > ProjectInstructionsIssueLimit
 	if truncated {
-		// Project accumulated more ignored issues than the LLM-context cap;
-		// surface as a health signal so it doesn't decay into silent gaps in
-		// synthesized rules (use the archive flow to fold older risks).
+		// Project accumulated more verdicts than the LLM-context cap; surface
+		// as a health signal so it doesn't decay into silent gaps in
+		// synthesized rules (archive accepted risks after each update).
 		//
 		// ReviewManager has no injected logger by design (data-plane type;
 		// constructor takes only db.DB). slog.Default() is the documented
 		// fallback for rare data-plane diagnostics like this. If logger
 		// injection is added project-wide, swap here too.
-		slog.Default().WarnContext(ctx, "ignored issues truncated for project instructions", "projectId", projectID, "limit", ProjectInstructionsIssueLimit)
+		slog.Default().WarnContext(ctx, "verdict issues truncated for project instructions", "projectId", projectID, "limit", ProjectInstructionsIssueLimit, "rebuild", rebuild)
 		dbIssues = dbIssues[:ProjectInstructionsIssueLimit]
 	}
 	return NewIssues(dbIssues), truncated, nil
 }
 
+// lastArchivedAt returns when the project's accepted risks were last archived,
+// nil when they never were.
+func (rm *ReviewManager) lastArchivedAt(ctx context.Context, projectID int) (*time.Time, error) {
+	var last *time.Time
+	_, err := rm.Conn().QueryOneContext(ctx, pg.Scan(&last), `
+		SELECT max("archivedAt") FROM issues
+		WHERE "reviewId" IN (SELECT "reviewId" FROM reviews WHERE "projectId" = ?)
+	`, projectID)
+	if err != nil {
+		return nil, fmt.Errorf("last archive of project %d: %w", projectID, err)
+	}
+	return last, nil
+}
+
 // RenderProjectInstructionsMarkdown returns the project-instructions markdown
-// for a project, listing its non-archived ignored issues for an LLM to
-// synthesize project-specific review rules.
+// for a project: its current instructions and its issues with a team verdict
+// (see ListVerdictIssuesByProject for what rebuild changes) for an LLM to
+// update project-specific review rules.
 // Returns ErrProjectNotFound if the project is missing.
-func (rm *ReviewManager) RenderProjectInstructionsMarkdown(ctx context.Context, pm *ProjectManager, projectID int) (string, error) {
+func (rm *ReviewManager) RenderProjectInstructionsMarkdown(ctx context.Context, pm *ProjectManager, projectID int, rebuild bool) (string, error) {
 	project, err := pm.GetByID(ctx, projectID)
 	if err != nil {
 		return "", err
@@ -459,7 +487,7 @@ func (rm *ReviewManager) RenderProjectInstructionsMarkdown(ctx context.Context, 
 		return "", ErrProjectNotFound
 	}
 
-	issues, truncated, err := rm.ListIgnoredIssuesByProject(ctx, projectID)
+	issues, truncated, err := rm.ListVerdictIssuesByProject(ctx, projectID, rebuild)
 	if err != nil {
 		return "", err
 	}
@@ -500,7 +528,10 @@ func (rm *ReviewManager) SetComment(ctx context.Context, issueID int, comment *s
 	return rm.repo.UpdateIssue(ctx, issue, db.WithColumns(db.Columns.Issue.Comment))
 }
 
-// SetFeedback updates the statusId on an issue and sets processedAt.
+// SetFeedback updates the statusId on an issue, sets processedAt and clears
+// archivedAt: a new verdict is not covered by the instructions built when the
+// issue was archived, so it must show up again on the Accepted Risks tab and
+// in the instructions export.
 func (rm *ReviewManager) SetFeedback(ctx context.Context, issueID int, statusID int) (bool, error) {
 	if !isValidIssueResolution(statusID) {
 		return false, fmt.Errorf("invalid statusId: %d", statusID)
@@ -514,7 +545,7 @@ func (rm *ReviewManager) SetFeedback(ctx context.Context, issueID int, statusID 
 		issue.ProcessedAt = nil
 	}
 	return rm.repo.UpdateIssue(ctx, issue, db.WithColumns(
-		db.Columns.Issue.StatusID, db.Columns.Issue.ProcessedAt,
+		db.Columns.Issue.StatusID, db.Columns.Issue.ProcessedAt, db.Columns.Issue.ArchivedAt,
 	))
 }
 
