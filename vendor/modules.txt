@@ -248,6 +248,24 @@ github.com/vmihailenco/tagparser/internal/parser
 github.com/vmihailenco/tagparser/v2
 github.com/vmihailenco/tagparser/v2/internal
 github.com/vmihailenco/tagparser/v2/internal/parser
+# github.com/vmkteam/agentkit v0.1.1
+## explicit; go 1.26.0
+github.com/vmkteam/agentkit
+github.com/vmkteam/agentkit/claude
+github.com/vmkteam/agentkit/claude/claudetest
+github.com/vmkteam/agentkit/codex
+github.com/vmkteam/agentkit/codex/codextest
+github.com/vmkteam/agentkit/fakebin
+github.com/vmkteam/agentkit/internal/file
+github.com/vmkteam/agentkit/internal/jsonobj
+github.com/vmkteam/agentkit/internal/parse
+github.com/vmkteam/agentkit/internal/proc
+github.com/vmkteam/agentkit/internal/record
+github.com/vmkteam/agentkit/internal/schema
+github.com/vmkteam/agentkit/internal/tomledit
+github.com/vmkteam/agentkit/opencode
+github.com/vmkteam/agentkit/opencode/opencodetest
+github.com/vmkteam/agentkit/tmux
 # github.com/vmkteam/appkit v0.1.2
 ## explicit; go 1.24.5
 github.com/vmkteam/appkit

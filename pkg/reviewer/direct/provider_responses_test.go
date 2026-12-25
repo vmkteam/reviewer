@@ -93,13 +93,22 @@ func TestNewProviderOpenAIRouting(t *testing.T) {
 		p, err := NewProvider(ProviderConfig{Provider: ProviderOpenAI, Model: "gpt-6-sol", APIKey: "k", BaseURL: base})
 		require.NoError(t, err)
 		require.IsType(t, &responsesProvider{}, p, base)
-		require.InEpsilon(t, 2.0, p.Pricing().InputPerMTok, 1e-9)
+		require.InEpsilon(t, 2.0, p.Pricing().Input, 1e-9)
 	}
 	for _, base := range []string{"https://my-azure.openai.azure.com/openai/v1", "http://litellm:4000/v1"} {
 		p, err := NewProvider(ProviderConfig{Provider: ProviderOpenAI, Model: "gpt-5.5", APIKey: "k", BaseURL: base})
 		require.NoError(t, err)
 		require.IsType(t, &openaiProvider{}, p, base)
 	}
+}
+
+func TestSendsEffort(t *testing.T) {
+	require.True(t, SendsEffort(ProviderOpenAI, ""))
+	require.True(t, SendsEffort("OpenAI", "https://api.openai.com/v1"))
+	require.False(t, SendsEffort(ProviderOpenAI, "https://llm.example.com/v1"), "a proxy speaks chat completions")
+	require.False(t, SendsEffort("OpenAI-Compat", ""))
+	require.True(t, SendsEffort(ProviderAnthropic, "https://llm.example.com"))
+	require.True(t, SendsEffort("", ""), "deepseek is the default")
 }
 
 func TestResponsesProviderRebuildsWithoutRaw(t *testing.T) {

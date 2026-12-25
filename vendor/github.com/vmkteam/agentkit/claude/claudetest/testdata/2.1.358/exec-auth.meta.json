@@ -1,0 +1,15 @@
+{
+	"version": "2.1.358",
+	"args": [
+		"-p",
+		"--output-format=stream-json",
+		"--verbose",
+		"--model=claude-haiku-5-5",
+		"--permission-mode=bypassPermissions",
+		"--setting-sources=",
+		"--settings={\"attribution\":{\"commit\":\"\",\"pr\":\"\"},\"includeCoAuthoredBy\":false}",
+		"--strict-mcp-config"
+	],
+	"exit": 1,
+	"stderr": "⚠ claude.ai connectors are disabled because ANTHROPIC_API_KEY or another auth source is set and takes precedence over your claude.ai login · Unset it to load your organization's connectors"
+}

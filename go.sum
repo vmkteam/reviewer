@@ -274,6 +274,8 @@ github.com/vmihailenco/tagparser v0.1.2 h1:gnjoVuB/kljJ5wICEEOpx98oXMWPLj22G67Vb
 github.com/vmihailenco/tagparser v0.1.2/go.mod h1:OeAg3pn3UbLjkWt+rN9oFYB6u/cQgqMEUPoW2WPyhdI=
 github.com/vmihailenco/tagparser/v2 v2.0.0 h1:y09buUbR+b5aycVFQs/g70pqKVZNBmxwAhO7/IwNM9g=
 github.com/vmihailenco/tagparser/v2 v2.0.0/go.mod h1:Wri+At7QHww0WTrCBeu4J6bNtoV6mEfg5OIWRZA9qds=
+github.com/vmkteam/agentkit v0.1.1 h1:7uwTYuF/IbFKGXse42rTSao33ti8cJNMP+Rbnl/fpJ4=
+github.com/vmkteam/agentkit v0.1.1/go.mod h1:zq/nxY1qcREMCs4txqKcZNg/B+g35kSV/RdmMsvz4Xg=
 github.com/vmkteam/appkit v0.1.2 h1:qkqf2O+HY9ymz2ZH6k6Xst+qU2F6mVEsbGN98J9NO6c=
 github.com/vmkteam/appkit v0.1.2/go.mod h1:A5adBzmHsTQt4qsWccjTaSFv7kmaiiRUZ9El/6CqIfw=
 github.com/vmkteam/embedlog v0.1.3 h1:A7/ut4SLRipZwfYelkNQfjH+htNvcZ4EO7uf4By+aQk=

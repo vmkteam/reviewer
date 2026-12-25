@@ -1,7 +1,9 @@
 package main
 
 import (
+	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"os"
@@ -16,6 +18,7 @@ import (
 	"reviewsrv/pkg/reviewer/runner"
 
 	"github.com/spf13/cobra"
+	"github.com/vmkteam/agentkit"
 )
 
 var version = "dev"
@@ -60,18 +63,18 @@ func main() {
 	pf.StringVar(&cfg.MRTitle, "mr-title", os.Getenv("CI_MERGE_REQUEST_TITLE"), "MR title")
 	pf.StringVar(&cfg.ExternalID, "external-id", os.Getenv("CI_MERGE_REQUEST_IID"), "external ID")
 	pf.StringVar(&cfg.DiffBaseSHA, "diff-base-sha", os.Getenv("CI_MERGE_REQUEST_DIFF_BASE_SHA"), "diff base SHA")
-	pf.StringVar(&cfg.SessionID, "session", "", "Claude session ID for --resume (reuses prompt cache)")
-	pf.BoolVar(&cfg.ContinueSession, "continue", false, "continue last Claude session (auto-detect)")
+	pf.StringVar(&cfg.SessionID, "session", "", "session ID of the CLI runner to resume (reuses prompt cache); wins over --continue")
+	pf.BoolVar(&cfg.ContinueSession, "continue", false, "continue the latest session of the CLI runner in --dir; Codex reports the whole thread, so what it spent earlier is in the review's cost too")
 	pf.BoolVar(&cfg.DebugUpload, "debug-upload", ctl.EnvBool("REVIEW_DEBUG_UPLOAD", false), "always upload artifacts to /v1/upload/debug/ (failures upload regardless)")
 	pf.BoolVar(&cfg.AllowDangerousPermissions, "allow-dangerous-permissions", ctl.EnvBool("REVIEW_ALLOW_DANGEROUS_PERMISSIONS", true), "pass --auto to opencode, auto-approving permission prompts (default true; required for unattended CI)")
 	pf.StringVar(&cfg.CodexSandbox, "codex-sandbox", os.Getenv("REVIEW_CODEX_SANDBOX"), "codex --sandbox mode: workspace-write (default) | read-only | danger-full-access (for containers, where codex's bubblewrap sandbox can't start)")
 	pf.StringVar(&cfg.APIProvider, "api-provider", ctl.EnvDefault("REVIEW_API_PROVIDER", "deepseek"), "direct runner provider: deepseek | openai | openai-compat | anthropic (key from ANTHROPIC_API_KEY/OPENAI_API_KEY/DEEPSEEK_API_KEY env)")
 	pf.StringVar(&cfg.APIBaseURL, "api-base-url", os.Getenv("REVIEW_API_BASE_URL"), "direct runner API base URL (defaults to provider's standard endpoint)")
-	pf.StringVar(&cfg.Effort, "effort", os.Getenv("REVIEW_EFFORT"), "reasoning effort for claude, codex and direct: low|medium|high|xhigh|max")
+	pf.StringVar(&cfg.Effort, "effort", os.Getenv("REVIEW_EFFORT"), "reasoning effort for claude, codex and direct: low|medium|high|xhigh|max (default xhigh)")
 	pf.StringVar(&multiRaw, "multi", os.Getenv("REVIEW_MULTI"), "local multi-review panel: comma-separated runner:model members (e.g. codex:gpt-6-sol,opencode:deepseek-v4); bypasses server config, uses ambient credentials")
 	pf.StringVar(&judgeRaw, "judge", os.Getenv("REVIEW_JUDGE"), "multi-review judge runner:model (e.g. claude:opus); with >=2 --multi members, fuses them into one review")
 	pf.IntVar(&cfg.MaxRounds, "max-rounds", ctl.EnvInt(envMaxRounds, 0), "direct runner round budget (0 = default 60); overrides the runner profile")
-	pf.DurationVar(&cfg.Timeout, "timeout", ctl.EnvDuration("REVIEW_TIMEOUT", 30*time.Minute), "per-member/judge run timeout (e.g. 30m, 1h); 0 = no timeout")
+	pf.DurationVar(&cfg.Timeout, "timeout", ctl.EnvDuration("REVIEW_TIMEOUT", 30*time.Minute), "timeout of a run: a review, a panel member, the judge (e.g. 30m, 1h); 0 = no timeout")
 	// --multi/--judge are local debug overrides (ambient creds, bypass the server
 	// panel config). Keep them working but hidden so they don't become a stable CLI
 	// contract — production multi-review is driven by the project's runner profiles.
@@ -279,30 +282,62 @@ func serverPanelMembers(rc *ctl.ReviewConfig) []ctl.MemberSpec {
 
 func buildRunner(cfg *ctl.Config, log *slog.Logger) (runner.ReviewRunner, error) {
 	cfg.ResolveDefaults()
-	// The profile token is passed to the runner as a per-process credential (the
-	// runner injects it only when the ambient env var is absent — env wins). This
-	// replaces a global os.Setenv so concurrent panel members with different tokens
-	// don't race. The direct runner consumes the token directly (buildDirectRunner).
 	switch cfg.Runner {
-	case "", runner.RunnerClaude:
-		return &runner.ExecClaudeRunner{Model: cfg.Model, Effort: cfg.Effort, Dir: cfg.Dir, SessionID: cfg.SessionID, ContinueSession: cfg.ContinueSession, Token: cfg.Token, TrackerToken: cfg.TrackerToken, Log: log}, nil
-	case runner.RunnerOpenCode:
-		return &runner.ExecOpenCodeRunner{
-			Model:                     cfg.Model,
-			Dir:                       cfg.Dir,
-			SessionID:                 cfg.SessionID,
-			ContinueSession:           cfg.ContinueSession,
-			AllowDangerousPermissions: cfg.AllowDangerousPermissions,
-			TrackerToken:              cfg.TrackerToken,
-			Log:                       log,
-		}, nil
-	case runner.RunnerCodex:
-		return &runner.ExecCodexRunner{Model: cfg.Model, Effort: cfg.Effort, Sandbox: cfg.CodexSandbox, Dir: cfg.Dir, SessionID: cfg.SessionID, ContinueSession: cfg.ContinueSession, Token: cfg.Token, TrackerToken: cfg.TrackerToken, Log: log}, nil
+	case "", runner.RunnerClaude, runner.RunnerOpenCode, runner.RunnerCodex:
+		return buildCLIRunner(cfg, log)
 	case runner.RunnerDirect:
 		return buildDirectRunner(cfg, log)
 	default:
 		return nil, fmt.Errorf("unknown --runner %q (supported: %s)", cfg.Runner, strings.Join(runner.Names, ", "))
 	}
+}
+
+// buildCLIRunner builds the runner of a coding agent's CLI. The profile token
+// goes to the runner, which injects it per process where the env has none.
+func buildCLIRunner(cfg *ctl.Config, log *slog.Logger) (runner.ReviewRunner, error) {
+	r := &runner.CLIRunner{
+		Harness:         agentkit.Harness(cmp.Or(cfg.Runner, runner.RunnerClaude)),
+		Model:           cfg.Model,
+		Effort:          cfg.Effort,
+		Dir:             cfg.Dir,
+		SessionID:       cfg.SessionID,
+		ContinueSession: cfg.ContinueSession,
+		Token:           cfg.Token,
+		TrackerToken:    cfg.TrackerToken,
+		Timeout:         cfg.Timeout,
+		Log:             log,
+	}
+	switch r.Harness {
+	case agentkit.Codex:
+		access, err := codexAccess(cfg.CodexSandbox)
+		if err != nil {
+			return nil, err
+		}
+		r.Access = access
+	case agentkit.Opencode:
+		r.NoAutoApprove = !cfg.AllowDangerousPermissions
+		// opencode's effort is a variant of the model, which the model may
+		// not have: the runner profile's effort is for the other runners.
+		r.Effort = ""
+	case agentkit.Claude:
+	}
+	return r, nil
+}
+
+// errCodexSandbox is a --codex-sandbox value reviewctl does not know.
+var errCodexSandbox = errors.New("--codex-sandbox: unknown mode")
+
+// codexAccess is the access of a --codex-sandbox mode: empty is workspace-write.
+func codexAccess(sandbox string) (agentkit.Access, error) {
+	switch sandbox {
+	case "", "workspace-write":
+		return agentkit.Write, nil
+	case "danger-full-access":
+		return agentkit.Full, nil
+	case "read-only":
+		return agentkit.ReadOnly, nil
+	}
+	return "", fmt.Errorf("%w %q (want workspace-write, danger-full-access or read-only)", errCodexSandbox, sandbox)
 }
 
 func buildDirectRunner(cfg *ctl.Config, log *slog.Logger) (runner.ReviewRunner, error) {
@@ -338,6 +373,7 @@ func buildDirectRunner(cfg *ctl.Config, log *slog.Logger) (runner.ReviewRunner, 
 		MaxRounds:   cfg.MaxRounds,
 		CompactAt:   direct.DefaultCompactAt(cfg.APIProvider),
 		Tracker:     tracker,
+		Timeout:     cfg.Timeout,
 		Log:         log,
 	}, nil
 }

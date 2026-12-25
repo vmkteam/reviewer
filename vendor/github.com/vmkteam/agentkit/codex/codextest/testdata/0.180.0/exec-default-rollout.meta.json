@@ -1,0 +1,10 @@
+{
+	"version": "0.180.0",
+	"args": [
+		"-c",
+		"last=; for f in \"${CODEX_HOME:-$HOME/.codex}\"/sessions/*/*/*/rollout-*-\"$1\".jsonl; do [ -f \"$f\" ] \u0026\u0026 last=$f; done; [ -n \"$last\" ] \u0026\u0026 grep '\"type\":\"turn_context\"' \"$last\" | tail -n 1",
+		"/bin/sh",
+		"01a2a887-997f-7fe0-b238-9e8034e7281e"
+	],
+	"exit": 0
+}

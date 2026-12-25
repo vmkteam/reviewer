@@ -1,0 +1,7170 @@
+{
+ "definitions": {
+  "ClientInfo": {
+   "properties": {
+    "name": {
+     "type": "string"
+    },
+    "title": {
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "version": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "name",
+    "version"
+   ],
+   "type": "object"
+  },
+  "CommandExecutionApprovalDecision": {
+   "oneOf": [
+    {
+     "description": "User approved the command.",
+     "enum": [
+      "accept"
+     ],
+     "type": "string"
+    },
+    {
+     "description": "User approved the command and future prompts in the same session-scoped approval cache should run without prompting.",
+     "enum": [
+      "acceptForSession"
+     ],
+     "type": "string"
+    },
+    {
+     "additionalProperties": false,
+     "description": "User approved the command, and wants to apply the proposed execpolicy amendment so future matching commands can run without prompting.",
+     "properties": {
+      "acceptWithExecpolicyAmendment": {
+       "properties": {
+        "execpolicy_amendment": {
+         "items": {
+          "type": "string"
+         },
+         "type": "array"
+        }
+       },
+       "required": [
+        "execpolicy_amendment"
+       ],
+       "type": "object"
+      }
+     },
+     "required": [
+      "acceptWithExecpolicyAmendment"
+     ],
+     "title": "AcceptWithExecpolicyAmendmentCommandExecutionApprovalDecision",
+     "type": "object"
+    },
+    {
+     "additionalProperties": false,
+     "description": "User chose a persistent network policy rule (allow/deny) for this host.",
+     "properties": {
+      "applyNetworkPolicyAmendment": {
+       "properties": {
+        "network_policy_amendment": {
+         "$ref": "#/definitions/NetworkPolicyAmendment"
+        }
+       },
+       "required": [
+        "network_policy_amendment"
+       ],
+       "type": "object"
+      }
+     },
+     "required": [
+      "applyNetworkPolicyAmendment"
+     ],
+     "title": "ApplyNetworkPolicyAmendmentCommandExecutionApprovalDecision",
+     "type": "object"
+    },
+    {
+     "description": "User denied the command. The agent will continue the turn.",
+     "enum": [
+      "decline"
+     ],
+     "type": "string"
+    },
+    {
+     "description": "User denied the command. The turn will also be immediately interrupted.",
+     "enum": [
+      "cancel"
+     ],
+     "type": "string"
+    }
+   ]
+  },
+  "CommandExecutionApprovalKind": {
+   "description": "Distinguishes a command approval from input sent to an existing terminal.",
+   "oneOf": [
+    {
+     "enum": [
+      "command",
+      "writeStdin"
+     ],
+     "type": "string"
+    },
+    {
+     "description": "A managed checkpoint requiring a fresh human decision. Only `accept`, `decline`, and `cancel` are valid. Requires the `requiredHumanApproval` initialize capability. This prompt does not itself start a command execution item.",
+     "enum": [
+      "humanCommand"
+     ],
+     "type": "string"
+    }
+   ]
+  },
+  "CommandExecutionRequestApprovalParams": {
+   "$schema": "http://json-schema.org/draft-07/schema#",
+   "properties": {
+    "approvalId": {
+     "description": "Unique identifier for this specific approval callback.\n\nA regular initial command approval uses null. A sandbox retry keeps the same `itemId` and gets its own opaque `approvalId`.\n\nFor zsh-exec-bridge subcommand approvals, multiple callbacks can belong to one parent `itemId`, so `approvalId` is a distinct opaque callback id (a UUID) used to disambiguate routing. Stdin approvals also use a distinct callback id; inspect `kind` to distinguish them.",
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "command": {
+     "description": "The command to be executed.",
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "commandActions": {
+     "description": "Best-effort parsed command actions for friendly display.",
+     "items": {
+      "$ref": "#/definitions/v2/CommandAction"
+     },
+     "type": [
+      "array",
+      "null"
+     ]
+    },
+    "cwd": {
+     "anyOf": [
+      {
+       "$ref": "#/definitions/v2/LegacyAppPathString"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "description": "The command's working directory."
+    },
+    "environmentId": {
+     "default": null,
+     "description": "Environment in which the command will run.",
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "itemId": {
+     "type": "string"
+    },
+    "kind": {
+     "allOf": [
+      {
+       "$ref": "#/definitions/CommandExecutionApprovalKind"
+      }
+     ],
+     "default": "command",
+     "description": "Kind of action under review. Defaults to `command` for older servers."
+    },
+    "networkApprovalContext": {
+     "anyOf": [
+      {
+       "$ref": "#/definitions/NetworkApprovalContext"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "description": "Optional context for a managed-network approval prompt."
+    },
+    "proposedExecpolicyAmendment": {
+     "description": "Optional proposed execpolicy amendment to allow similar commands without prompting.",
+     "items": {
+      "type": "string"
+     },
+     "type": [
+      "array",
+      "null"
+     ]
+    },
+    "proposedNetworkPolicyAmendments": {
+     "description": "Optional proposed network policy amendments (allow/deny host) for future requests.",
+     "items": {
+      "$ref": "#/definitions/NetworkPolicyAmendment"
+     },
+     "type": [
+      "array",
+      "null"
+     ]
+    },
+    "reason": {
+     "description": "Optional explanatory reason (e.g. request for network access).",
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "startedAtMs": {
+     "description": "Unix timestamp (in milliseconds) when this approval request started.",
+     "format": "int64",
+     "type": "integer"
+    },
+    "threadId": {
+     "type": "string"
+    },
+    "turnId": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "itemId",
+    "startedAtMs",
+    "threadId",
+    "turnId"
+   ],
+   "title": "CommandExecutionRequestApprovalParams",
+   "type": "object"
+  },
+  "CommandExecutionRequestApprovalResponse": {
+   "$schema": "http://json-schema.org/draft-07/schema#",
+   "properties": {
+    "decision": {
+     "$ref": "#/definitions/CommandExecutionApprovalDecision"
+    }
+   },
+   "required": [
+    "decision"
+   ],
+   "title": "CommandExecutionRequestApprovalResponse",
+   "type": "object"
+  },
+  "FileChangeApprovalDecision": {
+   "oneOf": [
+    {
+     "description": "User approved the file changes.",
+     "enum": [
+      "accept"
+     ],
+     "type": "string"
+    },
+    {
+     "description": "User approved the file changes and future changes to the same files should run without prompting.",
+     "enum": [
+      "acceptForSession"
+     ],
+     "type": "string"
+    },
+    {
+     "description": "User denied the file changes. The agent will continue the turn.",
+     "enum": [
+      "decline"
+     ],
+     "type": "string"
+    },
+    {
+     "description": "User denied the file changes. The turn will also be immediately interrupted.",
+     "enum": [
+      "cancel"
+     ],
+     "type": "string"
+    }
+   ]
+  },
+  "FileChangeRequestApprovalParams": {
+   "$schema": "http://json-schema.org/draft-07/schema#",
+   "properties": {
+    "grantRoot": {
+     "description": "[UNSTABLE] When set, the agent is asking the user to allow writes under this root for the remainder of the session (unclear if this is honored today).",
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "itemId": {
+     "type": "string"
+    },
+    "reason": {
+     "description": "Optional explanatory reason (e.g. request for extra write access).",
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "startedAtMs": {
+     "description": "Unix timestamp (in milliseconds) when this approval request started.",
+     "format": "int64",
+     "type": "integer"
+    },
+    "threadId": {
+     "type": "string"
+    },
+    "turnId": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "itemId",
+    "startedAtMs",
+    "threadId",
+    "turnId"
+   ],
+   "title": "FileChangeRequestApprovalParams",
+   "type": "object"
+  },
+  "FileChangeRequestApprovalResponse": {
+   "$schema": "http://json-schema.org/draft-07/schema#",
+   "properties": {
+    "decision": {
+     "$ref": "#/definitions/FileChangeApprovalDecision"
+    }
+   },
+   "required": [
+    "decision"
+   ],
+   "title": "FileChangeRequestApprovalResponse",
+   "type": "object"
+  },
+  "GrantedPermissionProfile": {
+   "properties": {
+    "fileSystem": {
+     "anyOf": [
+      {
+       "$ref": "#/definitions/v2/AdditionalFileSystemPermissions"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "network": {
+     "anyOf": [
+      {
+       "$ref": "#/definitions/v2/AdditionalNetworkPermissions"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "type": "object"
+  },
+  "InitializeCapabilities": {
+   "description": "Client-declared capabilities negotiated during initialize.",
+   "properties": {
+    "experimentalApi": {
+     "default": false,
+     "description": "Opt into receiving experimental API methods and fields.",
+     "type": "boolean"
+    },
+    "explicitGatewayOauth": {
+     "description": "Use explicit gateway OAuth login instead of automatic browser authorization. Applies to this app-server's gateway runtime; later connections cannot undo it.",
+     "type": "boolean"
+    },
+    "extensions": {
+     "additionalProperties": true,
+     "description": "MCP extension settings declared by the app-server client.",
+     "type": [
+      "object",
+      "null"
+     ]
+    },
+    "mcpServerOpenaiFormElicitation": {
+     "description": "Legacy opt-in for the `openai/form` MCP extension.\n\nNew clients should declare `openai/form` in [`Self::extensions`].",
+     "type": "boolean"
+    },
+    "optOutNotificationMethods": {
+     "description": "Exact notification method names that should be suppressed for this connection (for example `thread/started`).",
+     "items": {
+      "type": "string"
+     },
+     "type": [
+      "array",
+      "null"
+     ]
+    },
+    "requestAttestation": {
+     "default": false,
+     "description": "Opt into `attestation/generate` requests for upstream `x-oai-attestation`.",
+     "type": "boolean"
+    },
+    "requiredHumanApproval": {
+     "description": "Present `humanCommand` approvals to a person and return only a one-time decision. Requires `experimentalApi`. Pending requests can be replayed to compatible clients.",
+     "type": "boolean"
+    }
+   },
+   "type": "object"
+  },
+  "InitializeParams": {
+   "$schema": "http://json-schema.org/draft-07/schema#",
+   "properties": {
+    "capabilities": {
+     "anyOf": [
+      {
+       "$ref": "#/definitions/InitializeCapabilities"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "clientInfo": {
+     "$ref": "#/definitions/ClientInfo"
+    }
+   },
+   "required": [
+    "clientInfo"
+   ],
+   "title": "InitializeParams",
+   "type": "object"
+  },
+  "InitializeResponse": {
+   "$schema": "http://json-schema.org/draft-07/schema#",
+   "properties": {
+    "codexHome": {
+     "allOf": [
+      {
+       "$ref": "#/definitions/v2/AbsolutePathBuf"
+      }
+     ],
+     "description": "Absolute path to the server's $CODEX_HOME directory."
+    },
+    "platformFamily": {
+     "description": "Platform family for the running app-server target, for example `\"unix\"` or `\"windows\"`.",
+     "type": "string"
+    },
+    "platformOs": {
+     "description": "Operating system for the running app-server target, for example `\"macos\"`, `\"linux\"`, or `\"windows\"`.",
+     "type": "string"
+    },
+    "userAgent": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "codexHome",
+    "platformFamily",
+    "platformOs",
+    "userAgent"
+   ],
+   "title": "InitializeResponse",
+   "type": "object"
+  },
+  "McpElicitationArrayType": {
+   "enum": [
+    "array"
+   ],
+   "type": "string"
+  },
+  "McpElicitationBooleanSchema": {
+   "additionalProperties": false,
+   "properties": {
+    "default": {
+     "type": [
+      "boolean",
+      "null"
+     ]
+    },
+    "description": {
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "title": {
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "type": {
+     "$ref": "#/definitions/McpElicitationBooleanType"
+    }
+   },
+   "required": [
+    "type"
+   ],
+   "type": "object"
+  },
+  "McpElicitationBooleanType": {
+   "enum": [
+    "boolean"
+   ],
+   "type": "string"
+  },
+  "McpElicitationConstOption": {
+   "additionalProperties": false,
+   "properties": {
+    "const": {
+     "type": "string"
+    },
+    "title": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "const",
+    "title"
+   ],
+   "type": "object"
+  },
+  "McpElicitationEnumSchema": {
+   "anyOf": [
+    {
+     "$ref": "#/definitions/McpElicitationSingleSelectEnumSchema"
+    },
+    {
+     "$ref": "#/definitions/McpElicitationMultiSelectEnumSchema"
+    },
+    {
+     "$ref": "#/definitions/McpElicitationLegacyTitledEnumSchema"
+    }
+   ]
+  },
+  "McpElicitationLegacyTitledEnumSchema": {
+   "additionalProperties": false,
+   "properties": {
+    "default": {
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "description": {
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "enum": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "enumNames": {
+     "items": {
+      "type": "string"
+     },
+     "type": [
+      "array",
+      "null"
+     ]
+    },
+    "title": {
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "type": {
+     "$ref": "#/definitions/McpElicitationStringType"
+    }
+   },
+   "required": [
+    "enum",
+    "type"
+   ],
+   "type": "object"
+  },
+  "McpElicitationMultiSelectEnumSchema": {
+   "anyOf": [
+    {
+     "$ref": "#/definitions/McpElicitationUntitledMultiSelectEnumSchema"
+    },
+    {
+     "$ref": "#/definitions/McpElicitationTitledMultiSelectEnumSchema"
+    }
+   ]
+  },
+  "McpElicitationNumberSchema": {
+   "additionalProperties": false,
+   "properties": {
+    "default": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "description": {
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "maximum": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "minimum": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "title": {
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "type": {
+     "$ref": "#/definitions/McpElicitationNumberType"
+    }
+   },
+   "required": [
+    "type"
+   ],
+   "type": "object"
+  },
+  "McpElicitationNumberType": {
+   "enum": [
+    "number",
+    "integer"
+   ],
+   "type": "string"
+  },
+  "McpElicitationObjectType": {
+   "enum": [
+    "object"
+   ],
+   "type": "string"
+  },
+  "McpElicitationPrimitiveSchema": {
+   "anyOf": [
+    {
+     "$ref": "#/definitions/McpElicitationEnumSchema"
+    },
+    {
+     "$ref": "#/definitions/McpElicitationStringSchema"
+    },
+    {
+     "$ref": "#/definitions/McpElicitationNumberSchema"
+    },
+    {
+     "$ref": "#/definitions/McpElicitationBooleanSchema"
+    }
+   ]
+  },
+  "McpElicitationSchema": {
+   "additionalProperties": false,
+   "description": "Typed form schema for MCP `elicitation/create` requests.\n\nThis matches the `requestedSchema` shape from the MCP 2025-11-25 `ElicitRequestFormParams` schema.",
+   "properties": {
+    "$schema": {
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "properties": {
+     "additionalProperties": {
+      "$ref": "#/definitions/McpElicitationPrimitiveSchema"
+     },
+     "type": "object"
+    },
+    "required": {
+     "items": {
+      "type": "string"
+     },
+     "type": [
+      "array",
+      "null"
+     ]
+    },
+    "type": {
+     "$ref": "#/definitions/McpElicitationObjectType"
+    }
+   },
+   "required": [
+    "properties",
+    "type"
+   ],
+   "type": "object"
+  },
+  "McpElicitationSingleSelectEnumSchema": {
+   "anyOf": [
+    {
+     "$ref": "#/definitions/McpElicitationUntitledSingleSelectEnumSchema"
+    },
+    {
+     "$ref": "#/definitions/McpElicitationTitledSingleSelectEnumSchema"
+    }
+   ]
+  },
+  "McpElicitationStringFormat": {
+   "enum": [
+    "email",
+    "uri",
+    "date",
+    "date-time"
+   ],
+   "type": "string"
+  },
+  "McpElicitationStringSchema": {
+   "additionalProperties": false,
+   "properties": {
+    "default": {
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "description": {
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "format": {
+     "anyOf": [
+      {
+       "$ref": "#/definitions/McpElicitationStringFormat"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "maxLength": {
+     "format": "uint32",
+     "minimum": 0,
+     "type": [
+      "integer",
+      "null"
+     ]
+    },
+    "minLength": {
+     "format": "uint32",
+     "minimum": 0,
+     "type": [
+      "integer",
+      "null"
+     ]
+    },
+    "title": {
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "type": {
+     "$ref": "#/definitions/McpElicitationStringType"
+    }
+   },
+   "required": [
+    "type"
+   ],
+   "type": "object"
+  },
+  "McpElicitationStringType": {
+   "enum": [
+    "string"
+   ],
+   "type": "string"
+  },
+  "McpElicitationTitledEnumItems": {
+   "additionalProperties": false,
+   "properties": {
+    "anyOf": {
+     "items": {
+      "$ref": "#/definitions/McpElicitationConstOption"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "anyOf"
+   ],
+   "type": "object"
+  },
+  "McpElicitationTitledMultiSelectEnumSchema": {
+   "additionalProperties": false,
+   "properties": {
+    "default": {
+     "items": {
+      "type": "string"
+     },
+     "type": [
+      "array",
+      "null"
+     ]
+    },
+    "description": {
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "items": {
+     "$ref": "#/definitions/McpElicitationTitledEnumItems"
+    },
+    "maxItems": {
+     "format": "uint64",
+     "minimum": 0,
+     "type": [
+      "integer",
+      "null"
+     ]
+    },
+    "minItems": {
+     "format": "uint64",
+     "minimum": 0,
+     "type": [
+      "integer",
+      "null"
+     ]
+    },
+    "title": {
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "type": {
+     "$ref": "#/definitions/McpElicitationArrayType"
+    }
+   },
+   "required": [
+    "items",
+    "type"
+   ],
+   "type": "object"
+  },
+  "McpElicitationTitledSingleSelectEnumSchema": {
+   "additionalProperties": false,
+   "properties": {
+    "default": {
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "description": {
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "oneOf": {
+     "items": {
+      "$ref": "#/definitions/McpElicitationConstOption"
+     },
+     "type": "array"
+    },
+    "title": {
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "type": {
+     "$ref": "#/definitions/McpElicitationStringType"
+    }
+   },
+   "required": [
+    "oneOf",
+    "type"
+   ],
+   "type": "object"
+  },
+  "McpElicitationUntitledEnumItems": {
+   "additionalProperties": false,
+   "properties": {
+    "enum": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "type": {
+     "$ref": "#/definitions/McpElicitationStringType"
+    }
+   },
+   "required": [
+    "enum",
+    "type"
+   ],
+   "type": "object"
+  },
+  "McpElicitationUntitledMultiSelectEnumSchema": {
+   "additionalProperties": false,
+   "properties": {
+    "default": {
+     "items": {
+      "type": "string"
+     },
+     "type": [
+      "array",
+      "null"
+     ]
+    },
+    "description": {
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "items": {
+     "$ref": "#/definitions/McpElicitationUntitledEnumItems"
+    },
+    "maxItems": {
+     "format": "uint64",
+     "minimum": 0,
+     "type": [
+      "integer",
+      "null"
+     ]
+    },
+    "minItems": {
+     "format": "uint64",
+     "minimum": 0,
+     "type": [
+      "integer",
+      "null"
+     ]
+    },
+    "title": {
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "type": {
+     "$ref": "#/definitions/McpElicitationArrayType"
+    }
+   },
+   "required": [
+    "items",
+    "type"
+   ],
+   "type": "object"
+  },
+  "McpElicitationUntitledSingleSelectEnumSchema": {
+   "additionalProperties": false,
+   "properties": {
+    "default": {
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "description": {
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "enum": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "title": {
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "type": {
+     "$ref": "#/definitions/McpElicitationStringType"
+    }
+   },
+   "required": [
+    "enum",
+    "type"
+   ],
+   "type": "object"
+  },
+  "McpServerElicitationAction": {
+   "enum": [
+    "accept",
+    "decline",
+    "cancel"
+   ],
+   "type": "string"
+  },
+  "McpServerElicitationRequestParams": {
+   "$schema": "http://json-schema.org/draft-07/schema#",
+   "oneOf": [
+    {
+     "properties": {
+      "_meta": true,
+      "message": {
+       "type": "string"
+      },
+      "mode": {
+       "enum": [
+        "form"
+       ],
+       "type": "string"
+      },
+      "requestedSchema": {
+       "$ref": "#/definitions/McpElicitationSchema"
+      }
+     },
+     "required": [
+      "message",
+      "mode",
+      "requestedSchema"
+     ],
+     "type": "object"
+    },
+    {
+     "properties": {
+      "_meta": true,
+      "message": {
+       "type": "string"
+      },
+      "mode": {
+       "enum": [
+        "openai/form"
+       ],
+       "type": "string"
+      },
+      "requestedSchema": true
+     },
+     "required": [
+      "message",
+      "mode",
+      "requestedSchema"
+     ],
+     "type": "object"
+    },
+    {
+     "properties": {
+      "_meta": true,
+      "message": {
+       "type": "string"
+      },
+      "mode": {
+       "enum": [
+        "openaiForm"
+       ],
+       "type": "string"
+      },
+      "requestedSchema": true
+     },
+     "required": [
+      "message",
+      "mode",
+      "requestedSchema"
+     ],
+     "type": "object"
+    },
+    {
+     "properties": {
+      "_meta": true,
+      "elicitationId": {
+       "type": "string"
+      },
+      "message": {
+       "type": "string"
+      },
+      "mode": {
+       "enum": [
+        "url"
+       ],
+       "type": "string"
+      },
+      "url": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "elicitationId",
+      "message",
+      "mode",
+      "url"
+     ],
+     "type": "object"
+    }
+   ],
+   "properties": {
+    "environmentId": {
+     "description": "Registration scope, not necessarily the server's execution environment.",
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "serverName": {
+     "type": "string"
+    },
+    "threadId": {
+     "type": "string"
+    },
+    "turnId": {
+     "description": "Active Codex turn when this elicitation was observed, if app-server could correlate one.\n\nThis is nullable because MCP models elicitation as a standalone server-to-client request identified by the MCP server request id. It may be triggered during a turn, but turn context is app-server correlation rather than part of the protocol identity of the elicitation itself.",
+     "type": [
+      "string",
+      "null"
+     ]
+    }
+   },
+   "required": [
+    "serverName",
+    "threadId"
+   ],
+   "title": "McpServerElicitationRequestParams",
+   "type": "object"
+  },
+  "McpServerElicitationRequestResponse": {
+   "$schema": "http://json-schema.org/draft-07/schema#",
+   "properties": {
+    "_meta": {
+     "description": "Optional client metadata for form-mode action handling."
+    },
+    "action": {
+     "$ref": "#/definitions/McpServerElicitationAction"
+    },
+    "content": {
+     "description": "Structured user input for accepted elicitations, mirroring RMCP `CreateElicitationResult`.\n\nThis is nullable because decline/cancel responses have no content."
+    }
+   },
+   "required": [
+    "action"
+   ],
+   "title": "McpServerElicitationRequestResponse",
+   "type": "object"
+  },
+  "NetworkApprovalContext": {
+   "properties": {
+    "host": {
+     "type": "string"
+    },
+    "protocol": {
+     "$ref": "#/definitions/v2/NetworkApprovalProtocol"
+    }
+   },
+   "required": [
+    "host",
+    "protocol"
+   ],
+   "type": "object"
+  },
+  "NetworkPolicyAmendment": {
+   "properties": {
+    "action": {
+     "$ref": "#/definitions/NetworkPolicyRuleAction"
+    },
+    "host": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "action",
+    "host"
+   ],
+   "type": "object"
+  },
+  "NetworkPolicyRuleAction": {
+   "enum": [
+    "allow",
+    "deny"
+   ],
+   "type": "string"
+  },
+  "PermissionGrantScope": {
+   "enum": [
+    "turn",
+    "session"
+   ],
+   "type": "string"
+  },
+  "PermissionsRequestApprovalParams": {
+   "$schema": "http://json-schema.org/draft-07/schema#",
+   "properties": {
+    "cwd": {
+     "$ref": "#/definitions/v2/LegacyAppPathString"
+    },
+    "environmentId": {
+     "default": null,
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "itemId": {
+     "type": "string"
+    },
+    "permissions": {
+     "$ref": "#/definitions/v2/RequestPermissionProfile"
+    },
+    "reason": {
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "startedAtMs": {
+     "description": "Unix timestamp (in milliseconds) when this approval request started.",
+     "format": "int64",
+     "type": "integer"
+    },
+    "threadId": {
+     "type": "string"
+    },
+    "turnId": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "cwd",
+    "itemId",
+    "permissions",
+    "startedAtMs",
+    "threadId",
+    "turnId"
+   ],
+   "title": "PermissionsRequestApprovalParams",
+   "type": "object"
+  },
+  "PermissionsRequestApprovalResponse": {
+   "$schema": "http://json-schema.org/draft-07/schema#",
+   "properties": {
+    "permissions": {
+     "$ref": "#/definitions/GrantedPermissionProfile"
+    },
+    "scope": {
+     "allOf": [
+      {
+       "$ref": "#/definitions/PermissionGrantScope"
+      }
+     ],
+     "default": "turn"
+    },
+    "strictAutoReview": {
+     "description": "Review every subsequent command in this turn before normal sandboxed execution.",
+     "type": [
+      "boolean",
+      "null"
+     ]
+    }
+   },
+   "required": [
+    "permissions"
+   ],
+   "title": "PermissionsRequestApprovalResponse",
+   "type": "object"
+  },
+  "v2": {
+   "AbsolutePathBuf": {
+    "description": "A path that is guaranteed to be absolute and normalized (though it is not guaranteed to be canonicalized or exist on the filesystem).\n\nIMPORTANT: When deserializing an `AbsolutePathBuf`, a base path must be set using [AbsolutePathBufGuard::new]. If no base path is set, the deserialization will fail unless the path being deserialized is already absolute.",
+    "type": "string"
+   },
+   "AccountRateLimitsUpdatedNotification": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "description": "Sparse rolling rate-limit update.\n\nClients should merge available values into the most recent `account/rateLimits/read` response or refetch that snapshot. Nullable account metadata may be unavailable in a rolling update and does not clear a previously observed value.",
+    "properties": {
+     "rateLimits": {
+      "$ref": "#/definitions/v2/RateLimitSnapshot"
+     }
+    },
+    "required": [
+     "rateLimits"
+    ],
+    "title": "AccountRateLimitsUpdatedNotification",
+    "type": "object"
+   },
+   "AdditionalFileSystemPermissions": {
+    "properties": {
+     "entries": {
+      "items": {
+       "$ref": "#/definitions/v2/FileSystemSandboxEntry"
+      },
+      "type": [
+       "array",
+       "null"
+      ]
+     },
+     "globScanMaxDepth": {
+      "format": "uint",
+      "minimum": 1,
+      "type": [
+       "integer",
+       "null"
+      ]
+     },
+     "read": {
+      "description": "This will be removed in favor of `entries`.",
+      "items": {
+       "$ref": "#/definitions/v2/LegacyAppPathString"
+      },
+      "type": [
+       "array",
+       "null"
+      ]
+     },
+     "write": {
+      "description": "This will be removed in favor of `entries`.",
+      "items": {
+       "$ref": "#/definitions/v2/LegacyAppPathString"
+      },
+      "type": [
+       "array",
+       "null"
+      ]
+     }
+    },
+    "type": "object"
+   },
+   "AdditionalNetworkPermissions": {
+    "properties": {
+     "enabled": {
+      "type": [
+       "boolean",
+       "null"
+      ]
+     }
+    },
+    "type": "object"
+   },
+   "AgentMessageDelivery": {
+    "enum": [
+     "async"
+    ],
+    "type": "string"
+   },
+   "AgentMessageDisplay": {
+    "description": "How Chat should present a recovered answer.",
+    "oneOf": [
+     {
+      "properties": {
+       "annotation": {
+        "anyOf": [
+         {
+          "$ref": "#/definitions/v2/AnswerAnnotation"
+         },
+         {
+          "type": "null"
+         }
+        ]
+       },
+       "mode": {
+        "enum": [
+         "show"
+        ],
+        "type": "string"
+       },
+       "trustedContacts": {
+        "$ref": "#/definitions/v2/TrustedContacts"
+       },
+       "version": {
+        "enum": [
+         1
+        ],
+        "format": "uint8",
+        "minimum": 0,
+        "type": "integer"
+       }
+      },
+      "required": [
+       "mode",
+       "trustedContacts",
+       "version"
+      ],
+      "type": "object"
+     },
+     {
+      "properties": {
+       "mode": {
+        "enum": [
+         "hide"
+        ],
+        "type": "string"
+       },
+       "replacement": {
+        "$ref": "#/definitions/v2/AnswerReplacement"
+       },
+       "version": {
+        "enum": [
+         1
+        ],
+        "format": "uint8",
+        "minimum": 0,
+        "type": "integer"
+       }
+      },
+      "required": [
+       "mode",
+       "replacement",
+       "version"
+      ],
+      "type": "object"
+     },
+     {
+      "properties": {
+       "mode": {
+        "enum": [
+         "block"
+        ],
+        "type": "string"
+       },
+       "reason": {
+        "$ref": "#/definitions/v2/BlockReason"
+       },
+       "version": {
+        "enum": [
+         1
+        ],
+        "format": "uint8",
+        "minimum": 0,
+        "type": "integer"
+       }
+      },
+      "required": [
+       "mode",
+       "reason",
+       "version"
+      ],
+      "type": "object"
+     }
+    ]
+   },
+   "AgentMessageModeration": {
+    "properties": {
+     "display": {
+      "anyOf": [
+       {
+        "$ref": "#/definitions/v2/AgentMessageDisplay"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "moderated": {
+      "type": "boolean"
+     },
+     "promptWellbeingResults": {
+      "items": {
+       "$ref": "#/definitions/v2/PromptWellbeingResult"
+      },
+      "type": [
+       "array",
+       "null"
+      ]
+     }
+    },
+    "required": [
+     "moderated"
+    ],
+    "type": "object"
+   },
+   "AgentPath": {
+    "type": "string"
+   },
+   "AnswerAnnotation": {
+    "oneOf": [
+     {
+      "properties": {
+       "kind": {
+        "enum": [
+         "wellbeingHelpline"
+        ],
+        "type": "string"
+       },
+       "subject": {
+        "$ref": "#/definitions/v2/HelplineSubject"
+       }
+      },
+      "required": [
+       "kind",
+       "subject"
+      ],
+      "type": "object"
+     }
+    ]
+   },
+   "AnswerReplacement": {
+    "oneOf": [
+     {
+      "properties": {
+       "kind": {
+        "enum": [
+         "wellbeingPromptHelpline"
+        ],
+        "type": "string"
+       }
+      },
+      "required": [
+       "kind"
+      ],
+      "title": "WellbeingPromptHelplineAnswerReplacement",
+      "type": "object"
+     }
+    ]
+   },
+   "ApprovalsReviewer": {
+    "description": "Configures who approval requests are routed to for review. Examples include sandbox escapes, blocked network access, MCP approval prompts, and ARC escalations. Eligible OpenAI sessions default to `auto_review`. `user` requests manual review. `auto_review` uses a carefully prompted subagent to gather relevant context and apply a risk-based decision framework before approving or denying the request. The legacy value `guardian_subagent` is accepted for compatibility.",
+    "enum": [
+     "user",
+     "auto_review",
+     "guardian_subagent"
+    ],
+    "type": "string"
+   },
+   "AskForApproval": {
+    "oneOf": [
+     {
+      "enum": [
+       "untrusted",
+       "on-request",
+       "never"
+      ],
+      "type": "string"
+     },
+     {
+      "additionalProperties": false,
+      "properties": {
+       "granular": {
+        "properties": {
+         "mcp_elicitations": {
+          "type": "boolean"
+         },
+         "request_permissions": {
+          "default": false,
+          "type": "boolean"
+         },
+         "rules": {
+          "type": "boolean"
+         },
+         "sandbox_approval": {
+          "type": "boolean"
+         },
+         "skill_approval": {
+          "default": false,
+          "type": "boolean"
+         }
+        },
+        "required": [
+         "mcp_elicitations",
+         "rules",
+         "sandbox_approval"
+        ],
+        "type": "object"
+       }
+      },
+      "required": [
+       "granular"
+      ],
+      "title": "GranularAskForApproval",
+      "type": "object"
+     }
+    ]
+   },
+   "AsyncUserInputQuestion": {
+    "additionalProperties": false,
+    "properties": {
+     "options": {
+      "items": {
+       "type": "string"
+      },
+      "type": [
+       "array",
+       "null"
+      ]
+     },
+     "title": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "title"
+    ],
+    "type": "object"
+   },
+   "BlockReason": {
+    "oneOf": [
+     {
+      "properties": {
+       "kind": {
+        "enum": [
+         "protection"
+        ],
+        "type": "string"
+       },
+       "protectionType": {
+        "description": "Identifies the same moderation row that Chat writes on the live path.",
+        "type": "string"
+       }
+      },
+      "required": [
+       "kind",
+       "protectionType"
+      ],
+      "type": "object"
+     },
+     {
+      "properties": {
+       "kind": {
+        "enum": [
+         "cyber"
+        ],
+        "type": "string"
+       },
+       "trustedAccess": {
+        "type": [
+         "boolean",
+         "null"
+        ]
+       }
+      },
+      "required": [
+       "kind"
+      ],
+      "title": "KindBlockReason",
+      "type": "object"
+     }
+    ]
+   },
+   "ByteRange": {
+    "properties": {
+     "end": {
+      "format": "uint",
+      "minimum": 0,
+      "type": "integer"
+     },
+     "start": {
+      "format": "uint",
+      "minimum": 0,
+      "type": "integer"
+     }
+    },
+    "required": [
+     "end",
+     "start"
+    ],
+    "type": "object"
+   },
+   "CodexErrorInfo": {
+    "anyOf": [
+     {
+      "enum": [
+       "contextWindowExceeded",
+       "sessionBudgetExceeded",
+       "usageLimitExceeded",
+       "apiKeySpendLimitExceeded",
+       "projectSpendLimitExceeded",
+       "organizationSpendLimitExceeded",
+       "gatewaySpendLimitExceeded",
+       "rateLimitExceeded",
+       "flexUnavailable",
+       "serverOverloaded",
+       "modelNotFound",
+       "policyCapacityUnavailable",
+       "cyberPolicy",
+       "bioPolicy",
+       "misalignmentPolicyViolation",
+       "tooManyDenials",
+       "internalServerError",
+       "unauthorized",
+       "badRequest",
+       "threadRollbackFailed",
+       "sandboxError",
+       "other"
+      ],
+      "type": "string"
+     },
+     {
+      "description": "The workspace's inference hook explicitly denied this request.",
+      "enum": [
+       "inferenceHookDenied"
+      ],
+      "type": "string"
+     },
+     {
+      "additionalProperties": false,
+      "properties": {
+       "httpConnectionFailed": {
+        "properties": {
+         "httpStatusCode": {
+          "format": "uint16",
+          "minimum": 0,
+          "type": [
+           "integer",
+           "null"
+          ]
+         }
+        },
+        "type": "object"
+       }
+      },
+      "required": [
+       "httpConnectionFailed"
+      ],
+      "title": "HttpConnectionFailedCodexErrorInfo",
+      "type": "object"
+     },
+     {
+      "additionalProperties": false,
+      "description": "Failed to connect to the response SSE stream.",
+      "properties": {
+       "responseStreamConnectionFailed": {
+        "properties": {
+         "httpStatusCode": {
+          "format": "uint16",
+          "minimum": 0,
+          "type": [
+           "integer",
+           "null"
+          ]
+         }
+        },
+        "type": "object"
+       }
+      },
+      "required": [
+       "responseStreamConnectionFailed"
+      ],
+      "title": "ResponseStreamConnectionFailedCodexErrorInfo",
+      "type": "object"
+     },
+     {
+      "additionalProperties": false,
+      "description": "The response SSE stream disconnected in the middle of a turn before completion.",
+      "properties": {
+       "responseStreamDisconnected": {
+        "properties": {
+         "httpStatusCode": {
+          "format": "uint16",
+          "minimum": 0,
+          "type": [
+           "integer",
+           "null"
+          ]
+         }
+        },
+        "type": "object"
+       }
+      },
+      "required": [
+       "responseStreamDisconnected"
+      ],
+      "title": "ResponseStreamDisconnectedCodexErrorInfo",
+      "type": "object"
+     },
+     {
+      "additionalProperties": false,
+      "description": "Reached the retry limit for responses.",
+      "properties": {
+       "responseTooManyFailedAttempts": {
+        "properties": {
+         "httpStatusCode": {
+          "format": "uint16",
+          "minimum": 0,
+          "type": [
+           "integer",
+           "null"
+          ]
+         }
+        },
+        "type": "object"
+       }
+      },
+      "required": [
+       "responseTooManyFailedAttempts"
+      ],
+      "title": "ResponseTooManyFailedAttemptsCodexErrorInfo",
+      "type": "object"
+     },
+     {
+      "additionalProperties": false,
+      "description": "Returned when `turn/start` or `turn/steer` is submitted while the current active turn cannot accept same-turn steering, for example `/review` or manual `/compact`.",
+      "properties": {
+       "activeTurnNotSteerable": {
+        "properties": {
+         "turnKind": {
+          "$ref": "#/definitions/v2/NonSteerableTurnKind"
+         }
+        },
+        "required": [
+         "turnKind"
+        ],
+        "type": "object"
+       }
+      },
+      "required": [
+       "activeTurnNotSteerable"
+      ],
+      "title": "ActiveTurnNotSteerableCodexErrorInfo",
+      "type": "object"
+     },
+     {
+      "type": [
+       "string",
+       "object"
+      ]
+     }
+    ],
+    "description": "This translation layer make sure that we expose codex error code in camel case.\n\nWhen an upstream HTTP status is available (for example, from the Responses API or a provider), it is forwarded in `httpStatusCode` on the relevant `codexErrorInfo` variant."
+   },
+   "CollabAgentState": {
+    "properties": {
+     "message": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "status": {
+      "$ref": "#/definitions/v2/CollabAgentStatus"
+     }
+    },
+    "required": [
+     "status"
+    ],
+    "type": "object"
+   },
+   "CollabAgentStatus": {
+    "enum": [
+     "pendingInit",
+     "running",
+     "interrupted",
+     "completed",
+     "errored",
+     "shutdown",
+     "notFound"
+    ],
+    "type": "string"
+   },
+   "CollabAgentTool": {
+    "enum": [
+     "spawnAgent",
+     "sendInput",
+     "resumeAgent",
+     "wait",
+     "closeAgent",
+     "sendMessage",
+     "followupTask",
+     "interruptAgent",
+     "listAgents"
+    ],
+    "type": "string"
+   },
+   "CollabAgentToolCallStatus": {
+    "enum": [
+     "inProgress",
+     "completed",
+     "failed",
+     "interrupted"
+    ],
+    "type": "string"
+   },
+   "CollaborationMode": {
+    "description": "Collaboration mode for a Codex session.",
+    "properties": {
+     "mode": {
+      "$ref": "#/definitions/v2/ModeKind"
+     },
+     "settings": {
+      "$ref": "#/definitions/v2/Settings"
+     }
+    },
+    "required": [
+     "mode",
+     "settings"
+    ],
+    "type": "object"
+   },
+   "CommandAction": {
+    "oneOf": [
+     {
+      "properties": {
+       "command": {
+        "type": "string"
+       },
+       "name": {
+        "type": "string"
+       },
+       "path": {
+        "$ref": "#/definitions/v2/LegacyAppPathString"
+       },
+       "type": {
+        "enum": [
+         "read"
+        ],
+        "title": "ReadCommandActionType",
+        "type": "string"
+       }
+      },
+      "required": [
+       "command",
+       "name",
+       "path",
+       "type"
+      ],
+      "title": "ReadCommandAction",
+      "type": "object"
+     },
+     {
+      "properties": {
+       "command": {
+        "type": "string"
+       },
+       "path": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "type": {
+        "enum": [
+         "listFiles"
+        ],
+        "title": "ListFilesCommandActionType",
+        "type": "string"
+       }
+      },
+      "required": [
+       "command",
+       "type"
+      ],
+      "title": "ListFilesCommandAction",
+      "type": "object"
+     },
+     {
+      "properties": {
+       "command": {
+        "type": "string"
+       },
+       "path": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "query": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "type": {
+        "enum": [
+         "search"
+        ],
+        "title": "SearchCommandActionType",
+        "type": "string"
+       }
+      },
+      "required": [
+       "command",
+       "type"
+      ],
+      "title": "SearchCommandAction",
+      "type": "object"
+     },
+     {
+      "properties": {
+       "command": {
+        "type": "string"
+       },
+       "type": {
+        "enum": [
+         "unknown"
+        ],
+        "title": "UnknownCommandActionType",
+        "type": "string"
+       }
+      },
+      "required": [
+       "command",
+       "type"
+      ],
+      "title": "UnknownCommandAction",
+      "type": "object"
+     }
+    ]
+   },
+   "CommandExecutionSource": {
+    "enum": [
+     "agent",
+     "userShell",
+     "unifiedExecStartup",
+     "unifiedExecInteraction"
+    ],
+    "type": "string"
+   },
+   "CommandExecutionStatus": {
+    "enum": [
+     "inProgress",
+     "completed",
+     "failed",
+     "declined"
+    ],
+    "type": "string"
+   },
+   "ConfigBatchWriteParams": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "properties": {
+     "edits": {
+      "items": {
+       "$ref": "#/definitions/v2/ConfigEdit"
+      },
+      "type": "array"
+     },
+     "expectedVersion": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "filePath": {
+      "description": "Path to the config file to write; defaults to the user's `config.toml` when omitted.",
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "reloadUserConfig": {
+      "description": "When true, hot-reload updated runtime settings into loaded threads after writing. Session-static model, reasoning-effort, Plan-mode reasoning-effort, and service-tier defaults are not reloaded. The deprecated personality setting is also not reloaded.",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "edits"
+    ],
+    "title": "ConfigBatchWriteParams",
+    "type": "object"
+   },
+   "ConfigEdit": {
+    "properties": {
+     "keyPath": {
+      "type": "string"
+     },
+     "mergeStrategy": {
+      "$ref": "#/definitions/v2/MergeStrategy"
+     },
+     "value": true
+    },
+    "required": [
+     "keyPath",
+     "mergeStrategy",
+     "value"
+    ],
+    "type": "object"
+   },
+   "CreditsSnapshot": {
+    "properties": {
+     "balance": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "hasCredits": {
+      "type": "boolean"
+     },
+     "unlimited": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "hasCredits",
+     "unlimited"
+    ],
+    "type": "object"
+   },
+   "DynamicToolCallOutputContentItem": {
+    "oneOf": [
+     {
+      "properties": {
+       "text": {
+        "type": "string"
+       },
+       "type": {
+        "enum": [
+         "inputText"
+        ],
+        "title": "InputTextDynamicToolCallOutputContentItemType",
+        "type": "string"
+       }
+      },
+      "required": [
+       "text",
+       "type"
+      ],
+      "title": "InputTextDynamicToolCallOutputContentItem",
+      "type": "object"
+     },
+     {
+      "properties": {
+       "imageUrl": {
+        "type": "string"
+       },
+       "type": {
+        "enum": [
+         "inputImage"
+        ],
+        "title": "InputImageDynamicToolCallOutputContentItemType",
+        "type": "string"
+       }
+      },
+      "required": [
+       "imageUrl",
+       "type"
+      ],
+      "title": "InputImageDynamicToolCallOutputContentItem",
+      "type": "object"
+     },
+     {
+      "properties": {
+       "audioUrl": {
+        "type": "string"
+       },
+       "type": {
+        "enum": [
+         "inputAudio"
+        ],
+        "title": "InputAudioDynamicToolCallOutputContentItemType",
+        "type": "string"
+       }
+      },
+      "required": [
+       "audioUrl",
+       "type"
+      ],
+      "title": "InputAudioDynamicToolCallOutputContentItem",
+      "type": "object"
+     }
+    ]
+   },
+   "DynamicToolCallStatus": {
+    "enum": [
+     "inProgress",
+     "completed",
+     "failed"
+    ],
+    "type": "string"
+   },
+   "ErrorNotification": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "properties": {
+     "error": {
+      "$ref": "#/definitions/v2/TurnError"
+     },
+     "threadId": {
+      "type": "string"
+     },
+     "turnId": {
+      "type": "string"
+     },
+     "willRetry": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "error",
+     "threadId",
+     "turnId",
+     "willRetry"
+    ],
+    "title": "ErrorNotification",
+    "type": "object"
+   },
+   "FileSystemAccessMode": {
+    "enum": [
+     "read",
+     "write",
+     "deny"
+    ],
+    "type": "string"
+   },
+   "FileSystemPath": {
+    "oneOf": [
+     {
+      "properties": {
+       "path": {
+        "$ref": "#/definitions/v2/LegacyAppPathString"
+       },
+       "type": {
+        "enum": [
+         "path"
+        ],
+        "title": "PathFileSystemPathType",
+        "type": "string"
+       }
+      },
+      "required": [
+       "path",
+       "type"
+      ],
+      "title": "PathFileSystemPath",
+      "type": "object"
+     },
+     {
+      "properties": {
+       "pattern": {
+        "type": "string"
+       },
+       "type": {
+        "enum": [
+         "glob_pattern"
+        ],
+        "title": "GlobPatternFileSystemPathType",
+        "type": "string"
+       }
+      },
+      "required": [
+       "pattern",
+       "type"
+      ],
+      "title": "GlobPatternFileSystemPath",
+      "type": "object"
+     },
+     {
+      "properties": {
+       "type": {
+        "enum": [
+         "special"
+        ],
+        "title": "SpecialFileSystemPathType",
+        "type": "string"
+       },
+       "value": {
+        "$ref": "#/definitions/v2/FileSystemSpecialPath"
+       }
+      },
+      "required": [
+       "type",
+       "value"
+      ],
+      "title": "SpecialFileSystemPath",
+      "type": "object"
+     }
+    ]
+   },
+   "FileSystemSandboxEntry": {
+    "properties": {
+     "access": {
+      "$ref": "#/definitions/v2/FileSystemAccessMode"
+     },
+     "path": {
+      "$ref": "#/definitions/v2/FileSystemPath"
+     }
+    },
+    "required": [
+     "access",
+     "path"
+    ],
+    "type": "object"
+   },
+   "FileSystemSpecialPath": {
+    "oneOf": [
+     {
+      "properties": {
+       "kind": {
+        "enum": [
+         "root"
+        ],
+        "type": "string"
+       }
+      },
+      "required": [
+       "kind"
+      ],
+      "title": "RootFileSystemSpecialPath",
+      "type": "object"
+     },
+     {
+      "properties": {
+       "kind": {
+        "enum": [
+         "minimal"
+        ],
+        "type": "string"
+       }
+      },
+      "required": [
+       "kind"
+      ],
+      "title": "MinimalFileSystemSpecialPath",
+      "type": "object"
+     },
+     {
+      "properties": {
+       "kind": {
+        "enum": [
+         "project_roots"
+        ],
+        "type": "string"
+       },
+       "subpath": {
+        "anyOf": [
+         {
+          "$ref": "#/definitions/v2/LegacyAppPathString"
+         },
+         {
+          "type": "null"
+         }
+        ]
+       }
+      },
+      "required": [
+       "kind"
+      ],
+      "title": "KindFileSystemSpecialPath",
+      "type": "object"
+     },
+     {
+      "properties": {
+       "kind": {
+        "enum": [
+         "tmpdir"
+        ],
+        "type": "string"
+       }
+      },
+      "required": [
+       "kind"
+      ],
+      "title": "TmpdirFileSystemSpecialPath",
+      "type": "object"
+     },
+     {
+      "properties": {
+       "kind": {
+        "enum": [
+         "slash_tmp"
+        ],
+        "type": "string"
+       }
+      },
+      "required": [
+       "kind"
+      ],
+      "title": "SlashTmpFileSystemSpecialPath",
+      "type": "object"
+     },
+     {
+      "properties": {
+       "kind": {
+        "enum": [
+         "unknown"
+        ],
+        "type": "string"
+       },
+       "path": {
+        "type": "string"
+       },
+       "subpath": {
+        "anyOf": [
+         {
+          "$ref": "#/definitions/v2/LegacyAppPathString"
+         },
+         {
+          "type": "null"
+         }
+        ]
+       }
+      },
+      "required": [
+       "kind",
+       "path"
+      ],
+      "type": "object"
+     }
+    ]
+   },
+   "FileUpdateChange": {
+    "properties": {
+     "diff": {
+      "type": "string"
+     },
+     "kind": {
+      "$ref": "#/definitions/v2/PatchChangeKind"
+     },
+     "path": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "diff",
+     "kind",
+     "path"
+    ],
+    "type": "object"
+   },
+   "FunctionCallOutputBody": {
+    "anyOf": [
+     {
+      "type": "string"
+     },
+     {
+      "items": {
+       "$ref": "#/definitions/v2/FunctionCallOutputContentItem"
+      },
+      "type": "array"
+     }
+    ]
+   },
+   "FunctionCallOutputContentItem": {
+    "description": "Responses API compatible content items that can be returned by a tool call. This is a subset of ContentItem with the types we support as function call outputs.",
+    "oneOf": [
+     {
+      "properties": {
+       "text": {
+        "type": "string"
+       },
+       "type": {
+        "enum": [
+         "input_text"
+        ],
+        "title": "InputTextFunctionCallOutputContentItemType",
+        "type": "string"
+       }
+      },
+      "required": [
+       "text",
+       "type"
+      ],
+      "title": "InputTextFunctionCallOutputContentItem",
+      "type": "object"
+     },
+     {
+      "anyOf": [
+       {
+        "properties": {
+         "image_url": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "image_url"
+        ],
+        "title": "ImageUrlFunctionCallOutputContentItem",
+        "type": "object"
+       },
+       {
+        "properties": {
+         "file_id": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "file_id"
+        ],
+        "title": "FileIdFunctionCallOutputContentItem",
+        "type": "object"
+       }
+      ],
+      "properties": {
+       "detail": {
+        "anyOf": [
+         {
+          "$ref": "#/definitions/v2/ImageDetail"
+         },
+         {
+          "type": "null"
+         }
+        ]
+       },
+       "type": {
+        "enum": [
+         "input_image"
+        ],
+        "title": "InputImageFunctionCallOutputContentItemType",
+        "type": "string"
+       }
+      },
+      "required": [
+       "type"
+      ],
+      "title": "InputImageFunctionCallOutputContentItem",
+      "type": "object"
+     },
+     {
+      "anyOf": [
+       {
+        "properties": {
+         "audio_url": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "audio_url"
+        ],
+        "title": "AudioUrlFunctionCallOutputContentItem",
+        "type": "object"
+       },
+       {
+        "properties": {
+         "file_id": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "file_id"
+        ],
+        "title": "FileIdFunctionCallOutputContentItem",
+        "type": "object"
+       }
+      ],
+      "description": "Inline audio data or an uploaded file loaded by the Responses API.",
+      "properties": {
+       "type": {
+        "enum": [
+         "input_audio"
+        ],
+        "title": "InputAudioFunctionCallOutputContentItemType",
+        "type": "string"
+       }
+      },
+      "required": [
+       "type"
+      ],
+      "title": "InputAudioFunctionCallOutputContentItem",
+      "type": "object"
+     },
+     {
+      "properties": {
+       "encrypted_content": {
+        "type": "string"
+       },
+       "type": {
+        "enum": [
+         "encrypted_content"
+        ],
+        "title": "EncryptedContentFunctionCallOutputContentItemType",
+        "type": "string"
+       }
+      },
+      "required": [
+       "encrypted_content",
+       "type"
+      ],
+      "title": "EncryptedContentFunctionCallOutputContentItem",
+      "type": "object"
+     }
+    ]
+   },
+   "FunctionCallOutputKind": {
+    "description": "How the sender classifies a tool output for display. This grants no authority.",
+    "enum": [
+     "toolResult",
+     "delegation",
+     "automation"
+    ],
+    "type": "string"
+   },
+   "GitInfo": {
+    "properties": {
+     "branch": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "originUrl": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "sha": {
+      "type": [
+       "string",
+       "null"
+      ]
+     }
+    },
+    "type": "object"
+   },
+   "HelplineSubject": {
+    "enum": [
+     "answer",
+     "prompt"
+    ],
+    "type": "string"
+   },
+   "HookErrorInfo": {
+    "properties": {
+     "message": {
+      "type": "string"
+     },
+     "path": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "message",
+     "path"
+    ],
+    "type": "object"
+   },
+   "HookEventName": {
+    "enum": [
+     "preModelRequest",
+     "postModelRequest",
+     "preToolUse",
+     "permissionRequest",
+     "postToolUse",
+     "preCompact",
+     "postCompact",
+     "sessionStart",
+     "sessionEnd",
+     "userPromptSubmit",
+     "subagentStart",
+     "subagentStop",
+     "stop",
+     "interrupt"
+    ],
+    "type": "string"
+   },
+   "HookMetadata": {
+    "oneOf": [
+     {
+      "properties": {
+       "async": {
+        "default": false,
+        "type": "boolean"
+       },
+       "command": {
+        "type": "string"
+       },
+       "handlerType": {
+        "enum": [
+         "command"
+        ],
+        "type": "string"
+       }
+      },
+      "required": [
+       "command",
+       "handlerType"
+      ],
+      "type": "object"
+     },
+     {
+      "properties": {
+       "handlerType": {
+        "enum": [
+         "mcpTool"
+        ],
+        "type": "string"
+       },
+       "server": {
+        "type": "string"
+       },
+       "tool": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "handlerType",
+       "server",
+       "tool"
+      ],
+      "type": "object"
+     },
+     {
+      "properties": {
+       "handlerType": {
+        "enum": [
+         "prompt"
+        ],
+        "type": "string"
+       }
+      },
+      "required": [
+       "handlerType"
+      ],
+      "title": "PromptHookMetadata",
+      "type": "object"
+     },
+     {
+      "properties": {
+       "handlerType": {
+        "enum": [
+         "agent"
+        ],
+        "type": "string"
+       }
+      },
+      "required": [
+       "handlerType"
+      ],
+      "title": "AgentHookMetadata",
+      "type": "object"
+     }
+    ],
+    "properties": {
+     "additionalContextLimit": {
+      "description": "Configured `additionalContext` spill threshold. `null` uses 2,500 approximate tokens. Only command hooks support `0` (no spill) or values above 10,000.",
+      "format": "uint",
+      "minimum": 0,
+      "type": [
+       "integer",
+       "null"
+      ]
+     },
+     "currentHash": {
+      "type": "string"
+     },
+     "displayOrder": {
+      "format": "int64",
+      "type": "integer"
+     },
+     "enabled": {
+      "type": "boolean"
+     },
+     "environmentId": {
+      "description": "The owning execution environment, if this hook came from its requirements.",
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "eventName": {
+      "$ref": "#/definitions/v2/HookEventName"
+     },
+     "isManaged": {
+      "type": "boolean"
+     },
+     "key": {
+      "type": "string"
+     },
+     "matcher": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "pluginId": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "source": {
+      "$ref": "#/definitions/v2/HookSource"
+     },
+     "sourcePath": {
+      "$ref": "#/definitions/v2/AbsolutePathBuf"
+     },
+     "statusMessage": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "timeoutSec": {
+      "format": "uint64",
+      "minimum": 0,
+      "type": "integer"
+     },
+     "trustStatus": {
+      "$ref": "#/definitions/v2/HookTrustStatus"
+     }
+    },
+    "required": [
+     "currentHash",
+     "displayOrder",
+     "enabled",
+     "eventName",
+     "isManaged",
+     "key",
+     "source",
+     "sourcePath",
+     "timeoutSec",
+     "trustStatus"
+    ],
+    "type": "object"
+   },
+   "HookPromptFragment": {
+    "properties": {
+     "hookRunId": {
+      "type": "string"
+     },
+     "text": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "hookRunId",
+     "text"
+    ],
+    "type": "object"
+   },
+   "HookSource": {
+    "enum": [
+     "system",
+     "user",
+     "project",
+     "mdm",
+     "sessionFlags",
+     "plugin",
+     "cloudRequirements",
+     "cloudManagedConfig",
+     "legacyManagedConfigFile",
+     "legacyManagedConfigMdm",
+     "unknown"
+    ],
+    "type": "string"
+   },
+   "HookTrustStatus": {
+    "enum": [
+     "managed",
+     "untrusted",
+     "trusted",
+     "modified"
+    ],
+    "type": "string"
+   },
+   "HooksListEntry": {
+    "properties": {
+     "cwd": {
+      "type": "string"
+     },
+     "errors": {
+      "items": {
+       "$ref": "#/definitions/v2/HookErrorInfo"
+      },
+      "type": "array"
+     },
+     "hooks": {
+      "items": {
+       "$ref": "#/definitions/v2/HookMetadata"
+      },
+      "type": "array"
+     },
+     "warnings": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "cwd",
+     "errors",
+     "hooks",
+     "warnings"
+    ],
+    "type": "object"
+   },
+   "HooksListParams": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "properties": {
+     "cwds": {
+      "description": "Working directories to inspect when no thread is specified. An empty list uses the session cwd.",
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "threadId": {
+      "description": "List a loaded thread's hooks, including its selected environments. Omit `cwds` in this mode.",
+      "type": [
+       "string",
+       "null"
+      ]
+     }
+    },
+    "title": "HooksListParams",
+    "type": "object"
+   },
+   "HooksListResponse": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "properties": {
+     "data": {
+      "items": {
+       "$ref": "#/definitions/v2/HooksListEntry"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "data"
+    ],
+    "title": "HooksListResponse",
+    "type": "object"
+   },
+   "ImageDetail": {
+    "enum": [
+     "auto",
+     "low",
+     "high",
+     "original"
+    ],
+    "type": "string"
+   },
+   "ImageGenerationFailure": {
+    "oneOf": [
+     {
+      "properties": {
+       "limitId": {
+        "type": "string"
+       },
+       "resetsAt": {
+        "format": "int64",
+        "type": [
+         "integer",
+         "null"
+        ]
+       },
+       "type": {
+        "enum": [
+         "usageLimitExceeded"
+        ],
+        "title": "UsageLimitExceededImageGenerationFailureType",
+        "type": "string"
+       }
+      },
+      "required": [
+       "limitId",
+       "type"
+      ],
+      "title": "UsageLimitExceededImageGenerationFailure",
+      "type": "object"
+     }
+    ]
+   },
+   "ImageGenerationInputImage": {
+    "description": "An image file read for this request, with the path as it appears on the source computer.",
+    "properties": {
+     "path": {
+      "$ref": "#/definitions/v2/LegacyAppPathString"
+     },
+     "sha256": {
+      "description": "Lowercase SHA-256 of the file bytes read before image normalization.",
+      "type": "string"
+     }
+    },
+    "required": [
+     "path",
+     "sha256"
+    ],
+    "type": "object"
+   },
+   "ItemCompletedNotification": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "properties": {
+     "completedAtMs": {
+      "description": "Unix timestamp (in milliseconds) when this item lifecycle completed.",
+      "format": "int64",
+      "type": "integer"
+     },
+     "contentTokenCount": {
+      "default": null,
+      "description": "Native content tokens for the completed assistant message, including a sampled footer. Null when unavailable. Completion telemetry is not part of the stored thread item.",
+      "format": "uint64",
+      "minimum": 0,
+      "type": [
+       "integer",
+       "null"
+      ]
+     },
+     "item": {
+      "$ref": "#/definitions/v2/ThreadItem"
+     },
+     "threadId": {
+      "type": "string"
+     },
+     "turnId": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "completedAtMs",
+     "item",
+     "threadId",
+     "turnId"
+    ],
+    "title": "ItemCompletedNotification",
+    "type": "object"
+   },
+   "ItemStartedNotification": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "properties": {
+     "item": {
+      "$ref": "#/definitions/v2/ThreadItem"
+     },
+     "startedAtMs": {
+      "description": "Unix timestamp (in milliseconds) when this item lifecycle started.",
+      "format": "int64",
+      "type": "integer"
+     },
+     "threadId": {
+      "type": "string"
+     },
+     "turnId": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "item",
+     "startedAtMs",
+     "threadId",
+     "turnId"
+    ],
+    "title": "ItemStartedNotification",
+    "type": "object"
+   },
+   "LegacyAppPathString": {
+    "type": "string"
+   },
+   "McpAppDisplayMode": {
+    "enum": [
+     "inline",
+     "fullscreen"
+    ],
+    "type": "string"
+   },
+   "McpAppUi": {
+    "description": "UI resource and display preference for model invocations, captured from the tool descriptor.",
+    "properties": {
+     "preferredModelDisplayMode": {
+      "$ref": "#/definitions/v2/McpAppDisplayMode"
+     },
+     "resourceUri": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "preferredModelDisplayMode",
+     "resourceUri"
+    ],
+    "type": "object"
+   },
+   "McpToolCallAppContext": {
+    "properties": {
+     "actionName": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "appName": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "connectorId": {
+      "type": "string"
+     },
+     "linkId": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "resourceUri": {
+      "type": [
+       "string",
+       "null"
+      ]
+     }
+    },
+    "required": [
+     "connectorId"
+    ],
+    "type": "object"
+   },
+   "McpToolCallError": {
+    "properties": {
+     "message": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "message"
+    ],
+    "type": "object"
+   },
+   "McpToolCallResult": {
+    "properties": {
+     "_meta": true,
+     "content": {
+      "items": true,
+      "type": "array"
+     },
+     "structuredContent": true
+    },
+    "required": [
+     "content"
+    ],
+    "type": "object"
+   },
+   "McpToolCallStatus": {
+    "enum": [
+     "inProgress",
+     "completed",
+     "failed"
+    ],
+    "type": "string"
+   },
+   "MemoryCitation": {
+    "properties": {
+     "entries": {
+      "items": {
+       "$ref": "#/definitions/v2/MemoryCitationEntry"
+      },
+      "type": "array"
+     },
+     "threadIds": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "entries",
+     "threadIds"
+    ],
+    "type": "object"
+   },
+   "MemoryCitationEntry": {
+    "properties": {
+     "lineEnd": {
+      "format": "uint32",
+      "minimum": 0,
+      "type": "integer"
+     },
+     "lineStart": {
+      "format": "uint32",
+      "minimum": 0,
+      "type": "integer"
+     },
+     "note": {
+      "type": "string"
+     },
+     "path": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "lineEnd",
+     "lineStart",
+     "note",
+     "path"
+    ],
+    "type": "object"
+   },
+   "MergeStrategy": {
+    "enum": [
+     "replace",
+     "upsert"
+    ],
+    "type": "string"
+   },
+   "MessageFileEnvironment": {
+    "description": "Environment selected for resolving file links when an assistant message was written. These paths describe the originating computer and confer no access to its files.",
+    "properties": {
+     "cwd": {
+      "anyOf": [
+       {
+        "$ref": "#/definitions/v2/LegacyAppPathString"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Working directory of the originating step, used to resolve relative links. Earlier messages may contain only workspace roots."
+     },
+     "environmentId": {
+      "type": "string"
+     },
+     "workspaceRoots": {
+      "description": "Absolute workspace roots in the originating computer's native path format.",
+      "items": {
+       "$ref": "#/definitions/v2/LegacyAppPathString"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "environmentId",
+     "workspaceRoots"
+    ],
+    "type": "object"
+   },
+   "MessagePhase": {
+    "description": "Classifies assistant text as commentary, a partial answer, or a terminal answer.\n\nProviders do not emit this consistently, so callers must treat `None` as \"phase unknown\" and keep compatibility behavior for legacy models.",
+    "oneOf": [
+     {
+      "description": "Mid-turn assistant text (for example preamble/progress narration).\n\nAdditional tool calls or assistant output may follow before turn completion.",
+      "enum": [
+       "commentary"
+      ],
+      "type": "string"
+     },
+     {
+      "description": "Stable answer text that may be followed by more assistant output or tools.",
+      "enum": [
+       "partial_answer"
+      ],
+      "type": "string"
+     },
+     {
+      "description": "The assistant's declared terminal answer text for the current turn.",
+      "enum": [
+       "final_answer"
+      ],
+      "type": "string"
+     }
+    ]
+   },
+   "MisalignmentErrorDetails": {
+    "properties": {
+     "detailedExplanation": {
+      "description": "A substantive localized explanation is required before offering continuation.",
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "errorType": {
+      "description": "Open-ended classification; clients must accept categories added by Responses.",
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "reviewTarget": {
+      "description": "Opaque server-issued block target. Presence alone does not enable target-based continuation.",
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "steer": {
+      "anyOf": [
+       {
+        "$ref": "#/definitions/v2/MisalignmentSteer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Instruction to submit as the next turn's user input if continuation is confirmed."
+     }
+    },
+    "type": "object"
+   },
+   "MisalignmentSteer": {
+    "properties": {
+     "message": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "message"
+    ],
+    "type": "object"
+   },
+   "ModeKind": {
+    "description": "Initial collaboration mode to use when the TUI starts.",
+    "enum": [
+     "plan",
+     "default"
+    ],
+    "type": "string"
+   },
+   "NetworkAccess": {
+    "enum": [
+     "restricted",
+     "enabled"
+    ],
+    "type": "string"
+   },
+   "NetworkApprovalProtocol": {
+    "enum": [
+     "http",
+     "https",
+     "socks5Tcp",
+     "socks5Udp"
+    ],
+    "type": "string"
+   },
+   "NonSteerableTurnKind": {
+    "enum": [
+     "review",
+     "compact"
+    ],
+    "type": "string"
+   },
+   "PatchApplyStatus": {
+    "enum": [
+     "inProgress",
+     "completed",
+     "failed",
+     "declined"
+    ],
+    "type": "string"
+   },
+   "PatchChangeKind": {
+    "oneOf": [
+     {
+      "properties": {
+       "type": {
+        "enum": [
+         "add"
+        ],
+        "title": "AddPatchChangeKindType",
+        "type": "string"
+       }
+      },
+      "required": [
+       "type"
+      ],
+      "title": "AddPatchChangeKind",
+      "type": "object"
+     },
+     {
+      "properties": {
+       "type": {
+        "enum": [
+         "delete"
+        ],
+        "title": "DeletePatchChangeKindType",
+        "type": "string"
+       }
+      },
+      "required": [
+       "type"
+      ],
+      "title": "DeletePatchChangeKind",
+      "type": "object"
+     },
+     {
+      "properties": {
+       "move_path": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "type": {
+        "enum": [
+         "update"
+        ],
+        "title": "UpdatePatchChangeKindType",
+        "type": "string"
+       }
+      },
+      "required": [
+       "type"
+      ],
+      "title": "UpdatePatchChangeKind",
+      "type": "object"
+     }
+    ]
+   },
+   "Personality": {
+    "description": "Deprecated: `friendly` and `pragmatic` no longer select a style.",
+    "enum": [
+     "none",
+     "friendly",
+     "pragmatic"
+    ],
+    "type": "string"
+   },
+   "PlanType": {
+    "enum": [
+     "free",
+     "go",
+     "plus",
+     "pro",
+     "prolite",
+     "promax",
+     "team",
+     "self_serve_business_prolite",
+     "self_serve_business_usage_based",
+     "business",
+     "ent26",
+     "hc_consumption",
+     "law",
+     "finserv",
+     "enterprise_cbp_automation",
+     "enterprise_cbp_usage_based",
+     "enterprise",
+     "edu",
+     "edu_plus",
+     "edu_pro",
+     "sci",
+     "sci_plus",
+     "unknown"
+    ],
+    "type": "string"
+   },
+   "PromptWellbeingResult": {
+    "description": "Wellbeing results for a single scored input item.",
+    "properties": {
+     "inputItemId": {
+      "type": "string"
+     },
+     "labels": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "scores": {
+      "additionalProperties": {
+       "format": "double",
+       "type": "number"
+      },
+      "type": "object"
+     }
+    },
+    "required": [
+     "inputItemId",
+     "labels",
+     "scores"
+    ],
+    "type": "object"
+   },
+   "RateLimitReachedType": {
+    "enum": [
+     "rate_limit_reached",
+     "workspace_owner_credits_depleted",
+     "workspace_member_credits_depleted",
+     "workspace_owner_usage_limit_reached",
+     "workspace_member_usage_limit_reached"
+    ],
+    "type": "string"
+   },
+   "RateLimitSnapshot": {
+    "properties": {
+     "credits": {
+      "anyOf": [
+       {
+        "$ref": "#/definitions/v2/CreditsSnapshot"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "individualLimit": {
+      "anyOf": [
+       {
+        "$ref": "#/definitions/v2/SpendControlLimitSnapshot"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "limitId": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "limitName": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "normalModelSlug": {
+      "description": "Normal model whose display name and reasoning options describe this quota alias.",
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "planType": {
+      "anyOf": [
+       {
+        "$ref": "#/definitions/v2/PlanType"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "primary": {
+      "anyOf": [
+       {
+        "$ref": "#/definitions/v2/RateLimitWindow"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "rateLimitReachedType": {
+      "anyOf": [
+       {
+        "$ref": "#/definitions/v2/RateLimitReachedType"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "secondary": {
+      "anyOf": [
+       {
+        "$ref": "#/definitions/v2/RateLimitWindow"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "spendControlReached": {
+      "description": "Backend-reported spend-control state. `None` is unavailable, not a sparse-update recovery.",
+      "type": [
+       "boolean",
+       "null"
+      ]
+     }
+    },
+    "type": "object"
+   },
+   "RateLimitWindow": {
+    "properties": {
+     "resetsAt": {
+      "format": "int64",
+      "type": [
+       "integer",
+       "null"
+      ]
+     },
+     "usedPercent": {
+      "format": "int32",
+      "type": "integer"
+     },
+     "windowDurationMins": {
+      "format": "int64",
+      "type": [
+       "integer",
+       "null"
+      ]
+     }
+    },
+    "required": [
+     "usedPercent"
+    ],
+    "type": "object"
+   },
+   "ReasoningEffort": {
+    "description": "A non-empty reasoning effort value advertised by the model.",
+    "minLength": 1,
+    "type": "string"
+   },
+   "ReasoningSummary": {
+    "description": "A summary of the reasoning performed by the model. This can be useful for debugging and understanding the model's reasoning process. See https://platform.openai.com/docs/guides/reasoning?api-mode=responses#reasoning-summaries",
+    "oneOf": [
+     {
+      "enum": [
+       "auto",
+       "concise",
+       "detailed"
+      ],
+      "type": "string"
+     },
+     {
+      "description": "Option to disable reasoning summaries.",
+      "enum": [
+       "none"
+      ],
+      "type": "string"
+     }
+    ]
+   },
+   "RequestId": {
+    "anyOf": [
+     {
+      "type": "string"
+     },
+     {
+      "format": "int64",
+      "type": "integer"
+     }
+    ]
+   },
+   "RequestPermissionProfile": {
+    "additionalProperties": false,
+    "properties": {
+     "fileSystem": {
+      "anyOf": [
+       {
+        "$ref": "#/definitions/v2/AdditionalFileSystemPermissions"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "network": {
+      "anyOf": [
+       {
+        "$ref": "#/definitions/v2/AdditionalNetworkPermissions"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "type": "object"
+   },
+   "SandboxMode": {
+    "enum": [
+     "read-only",
+     "workspace-write",
+     "danger-full-access"
+    ],
+    "type": "string"
+   },
+   "SandboxPolicy": {
+    "oneOf": [
+     {
+      "properties": {
+       "type": {
+        "enum": [
+         "dangerFullAccess"
+        ],
+        "title": "DangerFullAccessSandboxPolicyType",
+        "type": "string"
+       }
+      },
+      "required": [
+       "type"
+      ],
+      "title": "DangerFullAccessSandboxPolicy",
+      "type": "object"
+     },
+     {
+      "properties": {
+       "networkAccess": {
+        "default": false,
+        "type": "boolean"
+       },
+       "type": {
+        "enum": [
+         "readOnly"
+        ],
+        "title": "ReadOnlySandboxPolicyType",
+        "type": "string"
+       }
+      },
+      "required": [
+       "type"
+      ],
+      "title": "ReadOnlySandboxPolicy",
+      "type": "object"
+     },
+     {
+      "properties": {
+       "networkAccess": {
+        "allOf": [
+         {
+          "$ref": "#/definitions/v2/NetworkAccess"
+         }
+        ],
+        "default": "restricted"
+       },
+       "type": {
+        "enum": [
+         "externalSandbox"
+        ],
+        "title": "ExternalSandboxSandboxPolicyType",
+        "type": "string"
+       }
+      },
+      "required": [
+       "type"
+      ],
+      "title": "ExternalSandboxSandboxPolicy",
+      "type": "object"
+     },
+     {
+      "properties": {
+       "excludeSlashTmp": {
+        "default": false,
+        "type": "boolean"
+       },
+       "excludeTmpdirEnvVar": {
+        "default": false,
+        "type": "boolean"
+       },
+       "networkAccess": {
+        "default": false,
+        "type": "boolean"
+       },
+       "type": {
+        "enum": [
+         "workspaceWrite"
+        ],
+        "title": "WorkspaceWriteSandboxPolicyType",
+        "type": "string"
+       },
+       "writableRoots": {
+        "default": [],
+        "items": {
+         "$ref": "#/definitions/v2/AbsolutePathBuf"
+        },
+        "type": "array"
+       }
+      },
+      "required": [
+       "type"
+      ],
+      "title": "WorkspaceWriteSandboxPolicy",
+      "type": "object"
+     }
+    ]
+   },
+   "ServerRequestResolvedNotification": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "properties": {
+     "requestId": {
+      "$ref": "#/definitions/v2/RequestId"
+     },
+     "threadId": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "requestId",
+     "threadId"
+    ],
+    "title": "ServerRequestResolvedNotification",
+    "type": "object"
+   },
+   "SessionSource": {
+    "oneOf": [
+     {
+      "enum": [
+       "cli",
+       "vscode",
+       "exec",
+       "appServer",
+       "unknown"
+      ],
+      "type": "string"
+     },
+     {
+      "additionalProperties": false,
+      "properties": {
+       "custom": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "custom"
+      ],
+      "title": "CustomSessionSource",
+      "type": "object"
+     },
+     {
+      "additionalProperties": false,
+      "properties": {
+       "subAgent": {
+        "$ref": "#/definitions/v2/SubAgentSource"
+       }
+      },
+      "required": [
+       "subAgent"
+      ],
+      "title": "SubAgentSessionSource",
+      "type": "object"
+     }
+    ]
+   },
+   "Settings": {
+    "description": "Settings for a collaboration mode.",
+    "properties": {
+     "developer_instructions": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "model": {
+      "type": "string"
+     },
+     "reasoning_effort": {
+      "anyOf": [
+       {
+        "$ref": "#/definitions/v2/ReasoningEffort"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "required": [
+     "model"
+    ],
+    "type": "object"
+   },
+   "SortDirection": {
+    "enum": [
+     "asc",
+     "desc"
+    ],
+    "type": "string"
+   },
+   "SpendControlLimitSnapshot": {
+    "properties": {
+     "limit": {
+      "description": "Decimal amount, or \"unlimited\" when the provider has no spend cap.",
+      "type": "string"
+     },
+     "remainingPercent": {
+      "description": "For an unlimited cap this is 100 for compatibility. Ignore it for display and warnings.",
+      "format": "int32",
+      "type": "integer"
+     },
+     "resetsAt": {
+      "format": "int64",
+      "type": "integer"
+     },
+     "unit": {
+      "allOf": [
+       {
+        "$ref": "#/definitions/v2/SpendControlUnit"
+       }
+      ],
+      "default": "credit",
+      "description": "Unit of `used` and any numeric `limit`. Older servers omit this for credits."
+     },
+     "used": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "limit",
+     "remainingPercent",
+     "resetsAt",
+     "used"
+    ],
+    "type": "object"
+   },
+   "SpendControlUnit": {
+    "enum": [
+     "credit",
+     "usd"
+    ],
+    "type": "string"
+   },
+   "SubAgentActivityKind": {
+    "enum": [
+     "started",
+     "interacted",
+     "interrupted",
+     "completed"
+    ],
+    "type": "string"
+   },
+   "SubAgentSource": {
+    "oneOf": [
+     {
+      "enum": [
+       "review",
+       "compact",
+       "memory_consolidation"
+      ],
+      "type": "string"
+     },
+     {
+      "additionalProperties": false,
+      "properties": {
+       "thread_spawn": {
+        "properties": {
+         "agent_nickname": {
+          "default": null,
+          "type": [
+           "string",
+           "null"
+          ]
+         },
+         "agent_path": {
+          "anyOf": [
+           {
+            "$ref": "#/definitions/v2/AgentPath"
+           },
+           {
+            "type": "null"
+           }
+          ],
+          "default": null
+         },
+         "agent_role": {
+          "default": null,
+          "type": [
+           "string",
+           "null"
+          ]
+         },
+         "depth": {
+          "format": "int32",
+          "type": "integer"
+         },
+         "parent_thread_id": {
+          "$ref": "#/definitions/v2/ThreadId"
+         }
+        },
+        "required": [
+         "depth",
+         "parent_thread_id"
+        ],
+        "type": "object"
+       }
+      },
+      "required": [
+       "thread_spawn"
+      ],
+      "title": "ThreadSpawnSubAgentSource",
+      "type": "object"
+     },
+     {
+      "additionalProperties": false,
+      "properties": {
+       "other": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "other"
+      ],
+      "title": "OtherSubAgentSource",
+      "type": "object"
+     }
+    ]
+   },
+   "TextElement": {
+    "properties": {
+     "byteRange": {
+      "allOf": [
+       {
+        "$ref": "#/definitions/v2/ByteRange"
+       }
+      ],
+      "description": "Byte range in the parent `text` buffer that this element occupies."
+     },
+     "placeholder": {
+      "description": "Optional human-readable placeholder for the element, displayed in the UI.",
+      "type": [
+       "string",
+       "null"
+      ]
+     }
+    },
+    "required": [
+     "byteRange"
+    ],
+    "type": "object"
+   },
+   "Thread": {
+    "properties": {
+     "agentNickname": {
+      "description": "Optional random unique nickname assigned to an AgentControl-spawned sub-agent.",
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "agentRole": {
+      "description": "Optional role (agent_role) assigned to an AgentControl-spawned sub-agent.",
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "cliVersion": {
+      "description": "Version of the CLI that created the thread.",
+      "type": "string"
+     },
+     "createdAt": {
+      "description": "Unix timestamp (in seconds) when the thread was created.",
+      "format": "int64",
+      "type": "integer"
+     },
+     "cwd": {
+      "allOf": [
+       {
+        "$ref": "#/definitions/v2/AbsolutePathBuf"
+       }
+      ],
+      "description": "Working directory captured for the thread."
+     },
+     "ephemeral": {
+      "description": "Whether the thread is ephemeral and should not be materialized on disk.",
+      "type": "boolean"
+     },
+     "forkedFromId": {
+      "description": "Source thread id when this thread was created by forking another thread.",
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "gitInfo": {
+      "anyOf": [
+       {
+        "$ref": "#/definitions/v2/GitInfo"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Optional Git metadata captured when the thread was created."
+     },
+     "historyMode": {
+      "allOf": [
+       {
+        "$ref": "#/definitions/v2/ThreadHistoryMode"
+       }
+      ],
+      "default": "legacy",
+      "description": "Persisted thread history contract selected when this thread was created."
+     },
+     "id": {
+      "description": "Identifier for this thread. Codex-generated thread IDs are UUIDv7.",
+      "type": "string"
+     },
+     "model": {
+      "description": "Current configured model when loaded, otherwise the latest persisted model. Null when unavailable. This is not per-turn execution telemetry.",
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "modelProvider": {
+      "description": "Model provider used for this thread (for example, 'openai').",
+      "type": "string"
+     },
+     "name": {
+      "description": "Optional user-facing thread title.",
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "originator": {
+      "description": "Originator recorded when the thread was created, independent of its current client or executor. Null when the recorded originator is unavailable.",
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "parentThreadId": {
+      "description": "The ID of the parent thread. This will only be set if this thread is a subagent.",
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "path": {
+      "description": "[UNSTABLE] Path to the thread on disk.",
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "preview": {
+      "description": "Usually the first user message in the thread, if available.",
+      "type": "string"
+     },
+     "projectId": {
+      "description": "Canonical project assignment owned by app-server, if any.",
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "reasoningEffort": {
+      "anyOf": [
+       {
+        "$ref": "#/definitions/v2/ReasoningEffort"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Current configured reasoning effort when loaded, otherwise the latest persisted effort. Null when unset or unavailable. This is not per-turn execution telemetry."
+     },
+     "recencyAt": {
+      "description": "Unix timestamp (in seconds) used for thread recency ordering.",
+      "format": "int64",
+      "type": [
+       "integer",
+       "null"
+      ]
+     },
+     "section": {
+      "anyOf": [
+       {
+        "$ref": "#/definitions/v2/ThreadSection"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "The independently persisted section selected for this thread, if any."
+     },
+     "sectionEnteredAt": {
+      "default": null,
+      "description": "Unix timestamp in seconds when the thread entered its current section.",
+      "format": "int64",
+      "type": [
+       "integer",
+       "null"
+      ]
+     },
+     "sessionId": {
+      "description": "Session id shared by threads that belong to the same session tree.",
+      "type": "string"
+     },
+     "source": {
+      "allOf": [
+       {
+        "$ref": "#/definitions/v2/SessionSource"
+       }
+      ],
+      "description": "Origin of the thread (CLI, VSCode, codex exec, codex app-server, etc.)."
+     },
+     "status": {
+      "allOf": [
+       {
+        "$ref": "#/definitions/v2/ThreadStatus"
+       }
+      ],
+      "description": "Current runtime status for the thread."
+     },
+     "threadSource": {
+      "anyOf": [
+       {
+        "$ref": "#/definitions/v2/ThreadSource"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Optional analytics source classification for this thread."
+     },
+     "turns": {
+      "description": "Only populated on `thread/resume`, `thread/fork`, and `thread/read` (when `includeTurns` is true) responses. For all other responses and notifications returning a Thread, the turns field will be an empty list.",
+      "items": {
+       "$ref": "#/definitions/v2/Turn"
+      },
+      "type": "array"
+     },
+     "updatedAt": {
+      "description": "Unix timestamp (in seconds) when the thread was last updated.",
+      "format": "int64",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "cliVersion",
+     "createdAt",
+     "cwd",
+     "ephemeral",
+     "id",
+     "modelProvider",
+     "preview",
+     "projectId",
+     "sessionId",
+     "source",
+     "status",
+     "turns",
+     "updatedAt"
+    ],
+    "type": "object"
+   },
+   "ThreadActiveFlag": {
+    "enum": [
+     "waitingOnApproval",
+     "waitingOnUserInput"
+    ],
+    "type": "string"
+   },
+   "ThreadArchivedNotification": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "properties": {
+     "threadId": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "threadId"
+    ],
+    "title": "ThreadArchivedNotification",
+    "type": "object"
+   },
+   "ThreadClosedNotification": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "properties": {
+     "threadId": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "threadId"
+    ],
+    "title": "ThreadClosedNotification",
+    "type": "object"
+   },
+   "ThreadDeletedNotification": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "properties": {
+     "threadId": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "threadId"
+    ],
+    "title": "ThreadDeletedNotification",
+    "type": "object"
+   },
+   "ThreadHistoryMode": {
+    "enum": [
+     "legacy",
+     "paginated"
+    ],
+    "type": "string"
+   },
+   "ThreadId": {
+    "type": "string"
+   },
+   "ThreadInjectItemsParams": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "properties": {
+     "items": {
+      "description": "Raw Responses API items to append to the thread's model-visible history.",
+      "items": true,
+      "type": "array"
+     },
+     "threadId": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "items",
+     "threadId"
+    ],
+    "title": "ThreadInjectItemsParams",
+    "type": "object"
+   },
+   "ThreadItem": {
+    "description": "A thread item and its recorded lifecycle times. The payload stays flat on the wire.",
+    "oneOf": [
+     {
+      "properties": {
+       "clientId": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "content": {
+        "items": {
+         "$ref": "#/definitions/v2/UserInput"
+        },
+        "type": "array"
+       },
+       "id": {
+        "type": "string"
+       },
+       "type": {
+        "enum": [
+         "userMessage"
+        ],
+        "title": "UserMessageThreadItemType",
+        "type": "string"
+       }
+      },
+      "required": [
+       "content",
+       "id",
+       "type"
+      ],
+      "title": "UserMessageThreadItem",
+      "type": "object"
+     },
+     {
+      "properties": {
+       "fragments": {
+        "items": {
+         "$ref": "#/definitions/v2/HookPromptFragment"
+        },
+        "type": "array"
+       },
+       "id": {
+        "type": "string"
+       },
+       "type": {
+        "enum": [
+         "hookPrompt"
+        ],
+        "title": "HookPromptThreadItemType",
+        "type": "string"
+       }
+      },
+      "required": [
+       "fragments",
+       "id",
+       "type"
+      ],
+      "title": "HookPromptThreadItem",
+      "type": "object"
+     },
+     {
+      "properties": {
+       "delivery": {
+        "anyOf": [
+         {
+          "$ref": "#/definitions/v2/AgentMessageDelivery"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null
+       },
+       "fileEnvironment": {
+        "anyOf": [
+         {
+          "$ref": "#/definitions/v2/MessageFileEnvironment"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null,
+        "description": "File location captured with this message. Older history may lack this information."
+       },
+       "id": {
+        "type": "string"
+       },
+       "memoryCitation": {
+        "anyOf": [
+         {
+          "$ref": "#/definitions/v2/MemoryCitation"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null
+       },
+       "moderation": {
+        "anyOf": [
+         {
+          "$ref": "#/definitions/v2/AgentMessageModeration"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null
+       },
+       "phase": {
+        "anyOf": [
+         {
+          "$ref": "#/definitions/v2/MessagePhase"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null
+       },
+       "questions": {
+        "default": null,
+        "items": {
+         "$ref": "#/definitions/v2/AsyncUserInputQuestion"
+        },
+        "type": [
+         "array",
+         "null"
+        ]
+       },
+       "text": {
+        "type": "string"
+       },
+       "type": {
+        "enum": [
+         "agentMessage"
+        ],
+        "title": "AgentMessageThreadItemType",
+        "type": "string"
+       }
+      },
+      "required": [
+       "id",
+       "text",
+       "type"
+      ],
+      "title": "AgentMessageThreadItem",
+      "type": "object"
+     },
+     {
+      "properties": {
+       "id": {
+        "type": "string"
+       },
+       "isSteer": {
+        "description": "A delivery to an active turn can be a prompt, but cannot open its summary.",
+        "type": "boolean"
+       },
+       "kind": {
+        "anyOf": [
+         {
+          "$ref": "#/definitions/v2/FunctionCallOutputKind"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "description": "Sender-provided classification. Absent or null for unclassified outputs."
+       },
+       "name": {
+        "type": "string"
+       },
+       "namespace": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "output": {
+        "$ref": "#/definitions/v2/FunctionCallOutputBody"
+       },
+       "type": {
+        "enum": [
+         "functionCallOutput"
+        ],
+        "title": "FunctionCallOutputThreadItemType",
+        "type": "string"
+       }
+      },
+      "required": [
+       "id",
+       "name",
+       "output",
+       "type"
+      ],
+      "title": "FunctionCallOutputThreadItem",
+      "type": "object"
+     },
+     {
+      "description": "EXPERIMENTAL - proposed plan item content. The completed plan item is authoritative and may not match the concatenation of `PlanDelta` text.",
+      "properties": {
+       "id": {
+        "type": "string"
+       },
+       "text": {
+        "type": "string"
+       },
+       "type": {
+        "enum": [
+         "plan"
+        ],
+        "title": "PlanThreadItemType",
+        "type": "string"
+       }
+      },
+      "required": [
+       "id",
+       "text",
+       "type"
+      ],
+      "title": "PlanThreadItem",
+      "type": "object"
+     },
+     {
+      "properties": {
+       "content": {
+        "default": [],
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       "id": {
+        "type": "string"
+       },
+       "summary": {
+        "default": [],
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       "type": {
+        "enum": [
+         "reasoning"
+        ],
+        "title": "ReasoningThreadItemType",
+        "type": "string"
+       }
+      },
+      "required": [
+       "id",
+       "type"
+      ],
+      "title": "ReasoningThreadItem",
+      "type": "object"
+     },
+     {
+      "properties": {
+       "aggregatedOutput": {
+        "description": "The command's output, aggregated from stdout and stderr.",
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "command": {
+        "description": "The command to be executed.",
+        "type": "string"
+       },
+       "commandActions": {
+        "description": "A best-effort parsing of the command to understand the action(s) it will perform. This returns a list of CommandAction objects because a single shell command may be composed of many commands piped together.",
+        "items": {
+         "$ref": "#/definitions/v2/CommandAction"
+        },
+        "type": "array"
+       },
+       "cwd": {
+        "allOf": [
+         {
+          "$ref": "#/definitions/v2/LegacyAppPathString"
+         }
+        ],
+        "description": "The command's working directory."
+       },
+       "durationMs": {
+        "description": "The duration of the command execution in milliseconds.",
+        "format": "int64",
+        "type": [
+         "integer",
+         "null"
+        ]
+       },
+       "exitCode": {
+        "description": "The command's exit code.",
+        "format": "int32",
+        "type": [
+         "integer",
+         "null"
+        ]
+       },
+       "id": {
+        "type": "string"
+       },
+       "pluginId": {
+        "default": null,
+        "description": "Trusted first-party plugin id when this command resolves to one plugin script.",
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "processId": {
+        "description": "Identifier for the underlying PTY process (when available).",
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "scriptPath": {
+        "default": null,
+        "description": "Safe plugin-relative path when this command resolves to one plugin script.",
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "source": {
+        "allOf": [
+         {
+          "$ref": "#/definitions/v2/CommandExecutionSource"
+         }
+        ],
+        "default": "agent"
+       },
+       "status": {
+        "$ref": "#/definitions/v2/CommandExecutionStatus"
+       },
+       "type": {
+        "enum": [
+         "commandExecution"
+        ],
+        "title": "CommandExecutionThreadItemType",
+        "type": "string"
+       }
+      },
+      "required": [
+       "command",
+       "commandActions",
+       "cwd",
+       "id",
+       "status",
+       "type"
+      ],
+      "title": "CommandExecutionThreadItem",
+      "type": "object"
+     },
+     {
+      "properties": {
+       "changes": {
+        "items": {
+         "$ref": "#/definitions/v2/FileUpdateChange"
+        },
+        "type": "array"
+       },
+       "id": {
+        "type": "string"
+       },
+       "status": {
+        "$ref": "#/definitions/v2/PatchApplyStatus"
+       },
+       "type": {
+        "enum": [
+         "fileChange"
+        ],
+        "title": "FileChangeThreadItemType",
+        "type": "string"
+       }
+      },
+      "required": [
+       "changes",
+       "id",
+       "status",
+       "type"
+      ],
+      "title": "FileChangeThreadItem",
+      "type": "object"
+     },
+     {
+      "properties": {
+       "appContext": {
+        "anyOf": [
+         {
+          "$ref": "#/definitions/v2/McpToolCallAppContext"
+         },
+         {
+          "type": "null"
+         }
+        ]
+       },
+       "arguments": true,
+       "durationMs": {
+        "description": "The duration of the MCP tool call in milliseconds.",
+        "format": "int64",
+        "type": [
+         "integer",
+         "null"
+        ]
+       },
+       "environmentId": {
+        "description": "Registration scope, not necessarily the server's execution environment.",
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "error": {
+        "anyOf": [
+         {
+          "$ref": "#/definitions/v2/McpToolCallError"
+         },
+         {
+          "type": "null"
+         }
+        ]
+       },
+       "id": {
+        "type": "string"
+       },
+       "mcpAppResourceUri": {
+        "description": "Legacy compatibility field; prefer `mcpAppUi.resourceUri` when available.",
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "mcpAppUi": {
+        "anyOf": [
+         {
+          "$ref": "#/definitions/v2/McpAppUi"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "description": "Presentation captured from the invoked descriptor; absent in older history."
+       },
+       "pluginId": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "readOnlyHint": {
+        "type": [
+         "boolean",
+         "null"
+        ]
+       },
+       "result": {
+        "anyOf": [
+         {
+          "$ref": "#/definitions/v2/McpToolCallResult"
+         },
+         {
+          "type": "null"
+         }
+        ]
+       },
+       "server": {
+        "type": "string"
+       },
+       "status": {
+        "$ref": "#/definitions/v2/McpToolCallStatus"
+       },
+       "tool": {
+        "type": "string"
+       },
+       "type": {
+        "enum": [
+         "mcpToolCall"
+        ],
+        "title": "McpToolCallThreadItemType",
+        "type": "string"
+       }
+      },
+      "required": [
+       "arguments",
+       "id",
+       "server",
+       "status",
+       "tool",
+       "type"
+      ],
+      "title": "McpToolCallThreadItem",
+      "type": "object"
+     },
+     {
+      "properties": {
+       "arguments": true,
+       "contentItems": {
+        "items": {
+         "$ref": "#/definitions/v2/DynamicToolCallOutputContentItem"
+        },
+        "type": [
+         "array",
+         "null"
+        ]
+       },
+       "durationMs": {
+        "description": "The duration of the dynamic tool call in milliseconds.",
+        "format": "int64",
+        "type": [
+         "integer",
+         "null"
+        ]
+       },
+       "id": {
+        "type": "string"
+       },
+       "namespace": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "status": {
+        "$ref": "#/definitions/v2/DynamicToolCallStatus"
+       },
+       "success": {
+        "type": [
+         "boolean",
+         "null"
+        ]
+       },
+       "tool": {
+        "type": "string"
+       },
+       "type": {
+        "enum": [
+         "dynamicToolCall"
+        ],
+        "title": "DynamicToolCallThreadItemType",
+        "type": "string"
+       }
+      },
+      "required": [
+       "arguments",
+       "id",
+       "status",
+       "tool",
+       "type"
+      ],
+      "title": "DynamicToolCallThreadItem",
+      "type": "object"
+     },
+     {
+      "properties": {
+       "agentsStates": {
+        "additionalProperties": {
+         "$ref": "#/definitions/v2/CollabAgentState"
+        },
+        "description": "Last known status of the target agents, when available.",
+        "type": "object"
+       },
+       "id": {
+        "description": "Unique identifier for this collab tool call.",
+        "type": "string"
+       },
+       "model": {
+        "description": "Model requested for the spawned agent, when applicable.",
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "prompt": {
+        "description": "Prompt text sent as part of the collab tool call, when available.",
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "reasoningEffort": {
+        "anyOf": [
+         {
+          "$ref": "#/definitions/v2/ReasoningEffort"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "description": "Reasoning effort requested for the spawned agent, when applicable."
+       },
+       "receiverThreadIds": {
+        "description": "Thread ID of the receiving agent, when applicable. In case of spawn operation, this corresponds to the newly spawned agent.",
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       "senderThreadId": {
+        "description": "Thread ID of the agent issuing the collab request.",
+        "type": "string"
+       },
+       "status": {
+        "allOf": [
+         {
+          "$ref": "#/definitions/v2/CollabAgentToolCallStatus"
+         }
+        ],
+        "description": "Current status of the collab tool call."
+       },
+       "tool": {
+        "allOf": [
+         {
+          "$ref": "#/definitions/v2/CollabAgentTool"
+         }
+        ],
+        "description": "Name of the collab tool that was invoked."
+       },
+       "type": {
+        "enum": [
+         "collabAgentToolCall"
+        ],
+        "title": "CollabAgentToolCallThreadItemType",
+        "type": "string"
+       }
+      },
+      "required": [
+       "agentsStates",
+       "id",
+       "receiverThreadIds",
+       "senderThreadId",
+       "status",
+       "tool",
+       "type"
+      ],
+      "title": "CollabAgentToolCallThreadItem",
+      "type": "object"
+     },
+     {
+      "properties": {
+       "agentPath": {
+        "type": "string"
+       },
+       "agentThreadId": {
+        "type": "string"
+       },
+       "id": {
+        "type": "string"
+       },
+       "kind": {
+        "$ref": "#/definitions/v2/SubAgentActivityKind"
+       },
+       "model": {
+        "description": "Resolved model at sub-agent creation; absent from older records and other activities.",
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "reasoningEffort": {
+        "anyOf": [
+         {
+          "$ref": "#/definitions/v2/ReasoningEffort"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "description": "Resolved reasoning effort at sub-agent creation, when known."
+       },
+       "type": {
+        "enum": [
+         "subAgentActivity"
+        ],
+        "title": "SubAgentActivityThreadItemType",
+        "type": "string"
+       }
+      },
+      "required": [
+       "agentPath",
+       "agentThreadId",
+       "id",
+       "kind",
+       "type"
+      ],
+      "title": "SubAgentActivityThreadItem",
+      "type": "object"
+     },
+     {
+      "properties": {
+       "action": {
+        "anyOf": [
+         {
+          "$ref": "#/definitions/v2/WebSearchAction"
+         },
+         {
+          "type": "null"
+         }
+        ]
+       },
+       "id": {
+        "type": "string"
+       },
+       "query": {
+        "type": "string"
+       },
+       "results": {
+        "default": null,
+        "description": "Structured search results returned out-of-band by standalone web search.\n\nThese stay as opaque JSON at the extension/app-server boundary so new result fields and result types can pass through without a Codex release.",
+        "items": true,
+        "type": [
+         "array",
+         "null"
+        ]
+       },
+       "type": {
+        "enum": [
+         "webSearch"
+        ],
+        "title": "WebSearchThreadItemType",
+        "type": "string"
+       }
+      },
+      "required": [
+       "id",
+       "query",
+       "type"
+      ],
+      "title": "WebSearchThreadItem",
+      "type": "object"
+     },
+     {
+      "properties": {
+       "id": {
+        "type": "string"
+       },
+       "path": {
+        "$ref": "#/definitions/v2/LegacyAppPathString"
+       },
+       "type": {
+        "enum": [
+         "imageView"
+        ],
+        "title": "ImageViewThreadItemType",
+        "type": "string"
+       }
+      },
+      "required": [
+       "id",
+       "path",
+       "type"
+      ],
+      "title": "ImageViewThreadItem",
+      "type": "object"
+     },
+     {
+      "description": "Display item emitted by the interruptible `clock.sleep` tool.",
+      "properties": {
+       "durationMs": {
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+       },
+       "id": {
+        "type": "string"
+       },
+       "type": {
+        "enum": [
+         "sleep"
+        ],
+        "title": "SleepThreadItemType",
+        "type": "string"
+       }
+      },
+      "required": [
+       "durationMs",
+       "id",
+       "type"
+      ],
+      "title": "SleepThreadItem",
+      "type": "object"
+     },
+     {
+      "anyOf": [
+       {
+        "properties": {
+         "fileId": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "fileId"
+        ],
+        "title": "FileIdThreadItem",
+        "type": "object"
+       },
+       {
+        "properties": {
+         "result": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "result"
+        ],
+        "title": "ResultThreadItem",
+        "type": "object"
+       }
+      ],
+      "description": "Either inline generated-image data or its durable attachment-store identity.\n\n`File` must remain first so rollouts written during the migration, which contain both an empty `result` and a `fileId`, retain the file reference when deserialized.",
+      "properties": {
+       "failure": {
+        "anyOf": [
+         {
+          "$ref": "#/definitions/v2/ImageGenerationFailure"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null
+       },
+       "generationId": {
+        "default": null,
+        "description": "Image generation identifier for the generated image, when provided by the image backend.",
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "id": {
+        "type": "string"
+       },
+       "imageMetadata": {
+        "additionalProperties": true,
+        "description": "Per-image metadata selected by the backend for the receiving surface.",
+        "type": "object"
+       },
+       "inputImages": {
+        "description": "Observed file inputs for a completed generation, absent on older items.",
+        "items": {
+         "$ref": "#/definitions/v2/ImageGenerationInputImage"
+        },
+        "type": "array"
+       },
+       "revisedPrompt": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "savedPath": {
+        "anyOf": [
+         {
+          "$ref": "#/definitions/v2/AbsolutePathBuf"
+         },
+         {
+          "type": "null"
+         }
+        ]
+       },
+       "status": {
+        "type": "string"
+       },
+       "transparentBackground": {
+        "default": null,
+        "type": [
+         "boolean",
+         "null"
+        ]
+       },
+       "type": {
+        "enum": [
+         "imageGeneration"
+        ],
+        "title": "ImageGenerationThreadItemType",
+        "type": "string"
+       }
+      },
+      "required": [
+       "id",
+       "status",
+       "type"
+      ],
+      "title": "ImageGenerationThreadItem",
+      "type": "object"
+     },
+     {
+      "properties": {
+       "id": {
+        "type": "string"
+       },
+       "review": {
+        "type": "string"
+       },
+       "type": {
+        "enum": [
+         "enteredReviewMode"
+        ],
+        "title": "EnteredReviewModeThreadItemType",
+        "type": "string"
+       }
+      },
+      "required": [
+       "id",
+       "review",
+       "type"
+      ],
+      "title": "EnteredReviewModeThreadItem",
+      "type": "object"
+     },
+     {
+      "properties": {
+       "id": {
+        "type": "string"
+       },
+       "review": {
+        "type": "string"
+       },
+       "type": {
+        "enum": [
+         "exitedReviewMode"
+        ],
+        "title": "ExitedReviewModeThreadItemType",
+        "type": "string"
+       }
+      },
+      "required": [
+       "id",
+       "review",
+       "type"
+      ],
+      "title": "ExitedReviewModeThreadItem",
+      "type": "object"
+     },
+     {
+      "properties": {
+       "id": {
+        "type": "string"
+       },
+       "type": {
+        "enum": [
+         "contextCompaction"
+        ],
+        "title": "ContextCompactionThreadItemType",
+        "type": "string"
+       }
+      },
+      "required": [
+       "id",
+       "type"
+      ],
+      "title": "ContextCompactionThreadItem",
+      "type": "object"
+     }
+    ],
+    "properties": {
+     "completedAtMs": {
+      "default": null,
+      "description": "Unix timestamp in milliseconds when the item completed, if recorded.",
+      "format": "int64",
+      "type": [
+       "integer",
+       "null"
+      ]
+     },
+     "startedAtMs": {
+      "default": null,
+      "description": "Unix timestamp in milliseconds when the item started, if recorded.",
+      "format": "int64",
+      "type": [
+       "integer",
+       "null"
+      ]
+     }
+    },
+    "type": "object"
+   },
+   "ThreadLoadedListResponse": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "properties": {
+     "data": {
+      "description": "Thread ids for sessions currently loaded in memory.",
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "nextCursor": {
+      "description": "Opaque cursor to pass to the next call to continue after the last item. if None, there are no more items to return.",
+      "type": [
+       "string",
+       "null"
+      ]
+     }
+    },
+    "required": [
+     "data"
+    ],
+    "title": "ThreadLoadedListResponse",
+    "type": "object"
+   },
+   "ThreadNameUpdatedNotification": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "properties": {
+     "threadId": {
+      "type": "string"
+     },
+     "threadName": {
+      "type": [
+       "string",
+       "null"
+      ]
+     }
+    },
+    "required": [
+     "threadId"
+    ],
+    "title": "ThreadNameUpdatedNotification",
+    "type": "object"
+   },
+   "ThreadResumeParams": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "description": "There are three ways to resume a thread: 1. By thread_id: load the thread from disk by thread_id and resume it. 2. By history: instantiate the thread from memory and resume it. 3. By path: load the thread from disk by path and resume it.\n\nFor non-running threads, the precedence is: history \u003e non-empty path \u003e thread_id. If using history or a non-empty path for a non-running thread, the thread_id param will be ignored.\n\nIf thread_id identifies a running thread, app-server rejoins that thread and treats a non-empty path as a consistency check against the active rollout path. Empty string path values are treated as absent.\n\nPrefer using thread_id whenever possible.",
+    "properties": {
+     "approvalPolicy": {
+      "anyOf": [
+       {
+        "$ref": "#/definitions/v2/AskForApproval"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "approvalsReviewer": {
+      "anyOf": [
+       {
+        "$ref": "#/definitions/v2/ApprovalsReviewer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Override where approval requests are routed for review on this thread and subsequent turns."
+     },
+     "baseInstructions": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "config": {
+      "additionalProperties": true,
+      "type": [
+       "object",
+       "null"
+      ]
+     },
+     "cwd": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "developerInstructions": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "excludeTurns": {
+      "description": "When true, return only thread metadata and live-resume state without populating `thread.turns`. This is useful when the client plans to call `thread/turns/list` immediately after resuming. Full-history hydration is deprecated for paginated threads; use this with `thread/turns/list` and `thread/items/list` instead.",
+      "type": "boolean"
+     },
+     "model": {
+      "description": "Configuration overrides for the resumed thread, if any.",
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "modelProvider": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "personality": {
+      "anyOf": [
+       {
+        "$ref": "#/definitions/v2/Personality"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "@deprecated `friendly` and `pragmatic` no longer select a style. Changing this does not rewrite the thread's existing instructions."
+     },
+     "sandbox": {
+      "anyOf": [
+       {
+        "$ref": "#/definitions/v2/SandboxMode"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "serviceTier": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "threadId": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "threadId"
+    ],
+    "title": "ThreadResumeParams",
+    "type": "object"
+   },
+   "ThreadResumeResponse": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "properties": {
+     "approvalPolicy": {
+      "$ref": "#/definitions/v2/AskForApproval"
+     },
+     "approvalsReviewer": {
+      "allOf": [
+       {
+        "$ref": "#/definitions/v2/ApprovalsReviewer"
+       }
+      ],
+      "description": "Reviewer currently used for approval requests on this thread."
+     },
+     "collaborationMode": {
+      "anyOf": [
+       {
+        "$ref": "#/definitions/v2/CollaborationMode"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Effective collaboration mode. Absent when resuming from an older server."
+     },
+     "cwd": {
+      "$ref": "#/definitions/v2/AbsolutePathBuf"
+     },
+     "disabledPluginIds": {
+      "default": [],
+      "description": "Saved list of disabled plugin IDs. Does not yet filter plugin capabilities.",
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "instructionSources": {
+      "default": [],
+      "description": "Environment-native paths to instruction source files currently loaded for this thread.",
+      "items": {
+       "$ref": "#/definitions/v2/LegacyAppPathString"
+      },
+      "type": "array"
+     },
+     "itemsBackwardsCursor": {
+      "default": null,
+      "description": "Opaque cursor for hydrating paginated items backwards.\n\nPass this as `cursor` to `thread/items/list` with `sortDirection: \"desc\"`. The first page includes the item identified by the cursor.",
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "itemsRevision": {
+      "default": null,
+      "description": "Opaque revision of the thread's persisted items.\n\nSee `thread/turns/list` for when you can reuse item pages across resume.",
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "model": {
+      "type": "string"
+     },
+     "modelProvider": {
+      "type": "string"
+     },
+     "reasoningEffort": {
+      "anyOf": [
+       {
+        "$ref": "#/definitions/v2/ReasoningEffort"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "sandbox": {
+      "allOf": [
+       {
+        "$ref": "#/definitions/v2/SandboxPolicy"
+       }
+      ],
+      "description": "Legacy sandbox policy retained for compatibility. Experimental clients should prefer `activePermissionProfile` for profile provenance."
+     },
+     "serviceTier": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "thread": {
+      "$ref": "#/definitions/v2/Thread"
+     },
+     "turnsBackwardsCursor": {
+      "default": null,
+      "description": "Opaque cursor for hydrating paginated turns backwards.\n\nPass this as `cursor` to `thread/turns/list` with `sortDirection: \"desc\"`. The first page includes the turn identified by the cursor.",
+      "type": [
+       "string",
+       "null"
+      ]
+     }
+    },
+    "required": [
+     "approvalPolicy",
+     "approvalsReviewer",
+     "cwd",
+     "model",
+     "modelProvider",
+     "sandbox",
+     "thread"
+    ],
+    "title": "ThreadResumeResponse",
+    "type": "object"
+   },
+   "ThreadSection": {
+    "description": "An independently persisted, user-visible thread section.",
+    "properties": {
+     "appearance": {
+      "anyOf": [
+       {
+        "$ref": "#/definitions/v2/ThreadSectionAppearance"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Optional appearance synchronized across clients."
+     },
+     "id": {
+      "description": "Opaque UUIDv7 identity that remains stable when the section is renamed.",
+      "type": "string"
+     },
+     "name": {
+      "description": "The current user-visible section name.",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "name"
+    ],
+    "type": "object"
+   },
+   "ThreadSectionAppearance": {
+    "description": "Extensible visual presentation for a custom thread section.",
+    "properties": {
+     "color": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "icon": {
+      "type": [
+       "string",
+       "null"
+      ]
+     }
+    },
+    "type": "object"
+   },
+   "ThreadSetNameParams": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "properties": {
+     "name": {
+      "type": "string"
+     },
+     "threadId": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "name",
+     "threadId"
+    ],
+    "title": "ThreadSetNameParams",
+    "type": "object"
+   },
+   "ThreadSource": {
+    "type": "string"
+   },
+   "ThreadStartParams": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "properties": {
+     "approvalPolicy": {
+      "anyOf": [
+       {
+        "$ref": "#/definitions/v2/AskForApproval"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "approvalsReviewer": {
+      "anyOf": [
+       {
+        "$ref": "#/definitions/v2/ApprovalsReviewer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Override where approval requests are routed for review on this thread and subsequent turns."
+     },
+     "baseInstructions": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "config": {
+      "additionalProperties": true,
+      "type": [
+       "object",
+       "null"
+      ]
+     },
+     "cwd": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "developerInstructions": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "ephemeral": {
+      "type": [
+       "boolean",
+       "null"
+      ]
+     },
+     "model": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "modelProvider": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "personality": {
+      "anyOf": [
+       {
+        "$ref": "#/definitions/v2/Personality"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "@deprecated `friendly` and `pragmatic` no longer select a style."
+     },
+     "sandbox": {
+      "anyOf": [
+       {
+        "$ref": "#/definitions/v2/SandboxMode"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "serviceName": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "serviceTier": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "sessionStartSource": {
+      "anyOf": [
+       {
+        "$ref": "#/definitions/v2/ThreadStartSource"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "threadSource": {
+      "anyOf": [
+       {
+        "$ref": "#/definitions/v2/ThreadSource"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Optional client-supplied analytics source classification for this thread."
+     }
+    },
+    "title": "ThreadStartParams",
+    "type": "object"
+   },
+   "ThreadStartResponse": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "properties": {
+     "approvalPolicy": {
+      "$ref": "#/definitions/v2/AskForApproval"
+     },
+     "approvalsReviewer": {
+      "allOf": [
+       {
+        "$ref": "#/definitions/v2/ApprovalsReviewer"
+       }
+      ],
+      "description": "Reviewer currently used for approval requests on this thread."
+     },
+     "cwd": {
+      "$ref": "#/definitions/v2/AbsolutePathBuf"
+     },
+     "disabledPluginIds": {
+      "default": [],
+      "description": "Saved list of disabled plugin IDs. Does not yet filter plugin capabilities.",
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "instructionSources": {
+      "default": [],
+      "description": "Environment-native paths to instruction source files currently loaded for this thread.",
+      "items": {
+       "$ref": "#/definitions/v2/LegacyAppPathString"
+      },
+      "type": "array"
+     },
+     "model": {
+      "type": "string"
+     },
+     "modelProvider": {
+      "type": "string"
+     },
+     "reasoningEffort": {
+      "anyOf": [
+       {
+        "$ref": "#/definitions/v2/ReasoningEffort"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "sandbox": {
+      "allOf": [
+       {
+        "$ref": "#/definitions/v2/SandboxPolicy"
+       }
+      ],
+      "description": "Legacy sandbox policy retained for compatibility. Experimental clients should prefer `activePermissionProfile` for profile provenance."
+     },
+     "serviceTier": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "thread": {
+      "$ref": "#/definitions/v2/Thread"
+     }
+    },
+    "required": [
+     "approvalPolicy",
+     "approvalsReviewer",
+     "cwd",
+     "model",
+     "modelProvider",
+     "sandbox",
+     "thread"
+    ],
+    "title": "ThreadStartResponse",
+    "type": "object"
+   },
+   "ThreadStartSource": {
+    "enum": [
+     "startup",
+     "clear"
+    ],
+    "type": "string"
+   },
+   "ThreadStartedNotification": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "properties": {
+     "thread": {
+      "$ref": "#/definitions/v2/Thread"
+     }
+    },
+    "required": [
+     "thread"
+    ],
+    "title": "ThreadStartedNotification",
+    "type": "object"
+   },
+   "ThreadStatus": {
+    "oneOf": [
+     {
+      "properties": {
+       "type": {
+        "enum": [
+         "notLoaded"
+        ],
+        "title": "NotLoadedThreadStatusType",
+        "type": "string"
+       }
+      },
+      "required": [
+       "type"
+      ],
+      "title": "NotLoadedThreadStatus",
+      "type": "object"
+     },
+     {
+      "properties": {
+       "type": {
+        "enum": [
+         "idle"
+        ],
+        "title": "IdleThreadStatusType",
+        "type": "string"
+       }
+      },
+      "required": [
+       "type"
+      ],
+      "title": "IdleThreadStatus",
+      "type": "object"
+     },
+     {
+      "properties": {
+       "type": {
+        "enum": [
+         "systemError"
+        ],
+        "title": "SystemErrorThreadStatusType",
+        "type": "string"
+       }
+      },
+      "required": [
+       "type"
+      ],
+      "title": "SystemErrorThreadStatus",
+      "type": "object"
+     },
+     {
+      "properties": {
+       "activeFlags": {
+        "items": {
+         "$ref": "#/definitions/v2/ThreadActiveFlag"
+        },
+        "type": "array"
+       },
+       "type": {
+        "enum": [
+         "active"
+        ],
+        "title": "ActiveThreadStatusType",
+        "type": "string"
+       }
+      },
+      "required": [
+       "activeFlags",
+       "type"
+      ],
+      "title": "ActiveThreadStatus",
+      "type": "object"
+     }
+    ]
+   },
+   "ThreadStatusChangedNotification": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "properties": {
+     "status": {
+      "$ref": "#/definitions/v2/ThreadStatus"
+     },
+     "threadId": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "status",
+     "threadId"
+    ],
+    "title": "ThreadStatusChangedNotification",
+    "type": "object"
+   },
+   "ThreadTokenUsage": {
+    "properties": {
+     "last": {
+      "$ref": "#/definitions/v2/TokenUsageBreakdown"
+     },
+     "modelContextWindow": {
+      "format": "int64",
+      "type": [
+       "integer",
+       "null"
+      ]
+     },
+     "total": {
+      "$ref": "#/definitions/v2/TokenUsageBreakdown"
+     }
+    },
+    "required": [
+     "last",
+     "total"
+    ],
+    "type": "object"
+   },
+   "ThreadTokenUsageUpdatedNotification": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "properties": {
+     "threadId": {
+      "type": "string"
+     },
+     "tokenUsage": {
+      "$ref": "#/definitions/v2/ThreadTokenUsage"
+     },
+     "turnId": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "threadId",
+     "tokenUsage",
+     "turnId"
+    ],
+    "title": "ThreadTokenUsageUpdatedNotification",
+    "type": "object"
+   },
+   "ThreadTurnsListParams": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "properties": {
+     "cursor": {
+      "description": "Opaque cursor to pass to the next call to continue after the last turn.",
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "itemsView": {
+      "anyOf": [
+       {
+        "$ref": "#/definitions/v2/TurnItemsView"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "How much item detail to include for each returned turn; defaults to summary. With experimental API enabled, summary turns can also carry saved metadata."
+     },
+     "limit": {
+      "description": "Optional turn page size.",
+      "format": "uint32",
+      "minimum": 0,
+      "type": [
+       "integer",
+       "null"
+      ]
+     },
+     "sortDirection": {
+      "anyOf": [
+       {
+        "$ref": "#/definitions/v2/SortDirection"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Optional turn pagination direction; defaults to descending."
+     },
+     "threadId": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "threadId"
+    ],
+    "title": "ThreadTurnsListParams",
+    "type": "object"
+   },
+   "ThreadTurnsListResponse": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "properties": {
+     "backwardsCursor": {
+      "description": "Opaque cursor to pass as `cursor` when reversing `sortDirection`. This is only populated when the page contains at least one turn. Use it with the opposite `sortDirection` to include the anchor turn again and catch updates to that turn.",
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "data": {
+      "items": {
+       "$ref": "#/definitions/v2/ThreadTurnsListTurn"
+      },
+      "type": "array"
+     },
+     "itemsRevision": {
+      "default": null,
+      "description": "Opaque revision of the thread's persisted items. Available on `notLoaded` pages and eligible local experimental `summary` pages.\n\nTo reuse item pages across `thread/resume`, read this revision before fetching the items and again after both the item reads and resume finish. All three revisions, including the one returned by `thread/resume`, must be non-null and equal.\n\nThe same check permits reusing completed turns' summary items and saved records. Finish metadata continuations before the last read. Use fresh turn headers and cursors, and reuse records only for turns that remain completed. Require the same ordered turn IDs and output options.",
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "nextCursor": {
+      "description": "Opaque cursor to pass to the next call to continue after the last turn. if None, there are no more turns to return.",
+      "type": [
+       "string",
+       "null"
+      ]
+     }
+    },
+    "required": [
+     "data"
+    ],
+    "title": "ThreadTurnsListResponse",
+    "type": "object"
+   },
+   "ThreadTurnsListTurn": {
+    "properties": {
+     "clientTurnId": {
+      "description": "Opaque identifier supplied by the caller when starting this turn, if any.",
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "completedAt": {
+      "description": "Unix timestamp (in seconds) when the turn completed.",
+      "format": "int64",
+      "type": [
+       "integer",
+       "null"
+      ]
+     },
+     "durationMs": {
+      "description": "Duration between turn start and completion in milliseconds, if known.",
+      "format": "int64",
+      "type": [
+       "integer",
+       "null"
+      ]
+     },
+     "error": {
+      "anyOf": [
+       {
+        "$ref": "#/definitions/v2/TurnError"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Error associated with a failed or interrupted turn."
+     },
+     "id": {
+      "description": "Identifier for this turn. Codex-generated turn IDs are UUIDv7.",
+      "type": "string"
+     },
+     "items": {
+      "description": "Thread items currently included in this turn payload.",
+      "items": {
+       "$ref": "#/definitions/v2/ThreadItem"
+      },
+      "type": "array"
+     },
+     "itemsView": {
+      "allOf": [
+       {
+        "$ref": "#/definitions/v2/TurnItemsView"
+       }
+      ],
+      "default": "full",
+      "description": "Describes how much of `items` has been loaded for this turn."
+     },
+     "rootTurnId": {
+      "description": "ID of the first turn in the chain of work that led to this turn. Pass this as `rootTurnId` when starting work on behalf of this turn. May be null in older history or a `review/start` response.",
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "startedAt": {
+      "description": "Unix timestamp (in seconds) when the turn started.",
+      "format": "int64",
+      "type": [
+       "integer",
+       "null"
+      ]
+     },
+     "status": {
+      "$ref": "#/definitions/v2/TurnStatus"
+     }
+    },
+    "required": [
+     "id",
+     "items",
+     "status"
+    ],
+    "type": "object"
+   },
+   "ThreadUnsubscribeParams": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "properties": {
+     "threadId": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "threadId"
+    ],
+    "title": "ThreadUnsubscribeParams",
+    "type": "object"
+   },
+   "TokenUsageBreakdown": {
+    "properties": {
+     "cacheWriteInputTokens": {
+      "default": 0,
+      "format": "int64",
+      "type": "integer"
+     },
+     "cachedInputTokens": {
+      "format": "int64",
+      "type": "integer"
+     },
+     "inputTokens": {
+      "format": "int64",
+      "type": "integer"
+     },
+     "outputTokens": {
+      "format": "int64",
+      "type": "integer"
+     },
+     "reasoningOutputTokens": {
+      "format": "int64",
+      "type": "integer"
+     },
+     "totalTokens": {
+      "format": "int64",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "cachedInputTokens",
+     "inputTokens",
+     "outputTokens",
+     "reasoningOutputTokens",
+     "totalTokens"
+    ],
+    "type": "object"
+   },
+   "TrustedContacts": {
+    "enum": [
+     "check",
+     "skip"
+    ],
+    "type": "string"
+   },
+   "Turn": {
+    "properties": {
+     "clientTurnId": {
+      "description": "Opaque identifier supplied by the caller when starting this turn, if any.",
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "completedAt": {
+      "description": "Unix timestamp (in seconds) when the turn completed.",
+      "format": "int64",
+      "type": [
+       "integer",
+       "null"
+      ]
+     },
+     "durationMs": {
+      "description": "Duration between turn start and completion in milliseconds, if known.",
+      "format": "int64",
+      "type": [
+       "integer",
+       "null"
+      ]
+     },
+     "error": {
+      "anyOf": [
+       {
+        "$ref": "#/definitions/v2/TurnError"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Error associated with a failed or interrupted turn."
+     },
+     "id": {
+      "description": "Identifier for this turn. Codex-generated turn IDs are UUIDv7.",
+      "type": "string"
+     },
+     "items": {
+      "description": "Thread items currently included in this turn payload.",
+      "items": {
+       "$ref": "#/definitions/v2/ThreadItem"
+      },
+      "type": "array"
+     },
+     "itemsView": {
+      "allOf": [
+       {
+        "$ref": "#/definitions/v2/TurnItemsView"
+       }
+      ],
+      "default": "full",
+      "description": "Describes how much of `items` has been loaded for this turn."
+     },
+     "rootTurnId": {
+      "description": "ID of the first turn in the chain of work that led to this turn. Pass this as `rootTurnId` when starting work on behalf of this turn. May be null in older history or a `review/start` response.",
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "startedAt": {
+      "description": "Unix timestamp (in seconds) when the turn started.",
+      "format": "int64",
+      "type": [
+       "integer",
+       "null"
+      ]
+     },
+     "status": {
+      "$ref": "#/definitions/v2/TurnStatus"
+     }
+    },
+    "required": [
+     "id",
+     "items",
+     "status"
+    ],
+    "type": "object"
+   },
+   "TurnCompletedNotification": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "properties": {
+     "threadId": {
+      "type": "string"
+     },
+     "turn": {
+      "$ref": "#/definitions/v2/Turn"
+     }
+    },
+    "required": [
+     "threadId",
+     "turn"
+    ],
+    "title": "TurnCompletedNotification",
+    "type": "object"
+   },
+   "TurnError": {
+    "properties": {
+     "additionalDetails": {
+      "default": null,
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "codexErrorInfo": {
+      "anyOf": [
+       {
+        "$ref": "#/definitions/v2/CodexErrorInfo"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "message": {
+      "type": "string"
+     },
+     "misalignment": {
+      "anyOf": [
+       {
+        "$ref": "#/definitions/v2/MisalignmentErrorDetails"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Optional public explanation and continuation instruction for a misalignment block."
+     }
+    },
+    "required": [
+     "message"
+    ],
+    "type": "object"
+   },
+   "TurnInterruptParams": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "properties": {
+     "threadId": {
+      "type": "string"
+     },
+     "turnId": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "threadId",
+     "turnId"
+    ],
+    "title": "TurnInterruptParams",
+    "type": "object"
+   },
+   "TurnItemsView": {
+    "oneOf": [
+     {
+      "description": "`items` was not loaded for this turn. The field is intentionally empty.",
+      "enum": [
+       "notLoaded"
+      ],
+      "type": "string"
+     },
+     {
+      "description": "`items` contains only a display summary for this turn.",
+      "enum": [
+       "summary"
+      ],
+      "type": "string"
+     },
+     {
+      "description": "`items` contains every ThreadItem available from persisted app-server history for this turn.",
+      "enum": [
+       "full"
+      ],
+      "type": "string"
+     }
+    ]
+   },
+   "TurnStartParams": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "properties": {
+     "approvalPolicy": {
+      "anyOf": [
+       {
+        "$ref": "#/definitions/v2/AskForApproval"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Override the approval policy for this turn and subsequent turns."
+     },
+     "approvalsReviewer": {
+      "anyOf": [
+       {
+        "$ref": "#/definitions/v2/ApprovalsReviewer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Override where approval requests are routed for review on this turn and subsequent turns."
+     },
+     "clientUserMessageId": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "cwd": {
+      "description": "Override the working directory for this turn and subsequent turns.",
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "disabledPluginIds": {
+      "description": "Replace this thread's disabled plugin IDs. Omitted/null preserves the list; [] clears it.",
+      "items": {
+       "type": "string"
+      },
+      "type": [
+       "array",
+       "null"
+      ]
+     },
+     "effort": {
+      "anyOf": [
+       {
+        "$ref": "#/definitions/v2/ReasoningEffort"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Override the reasoning effort for this turn and subsequent turns."
+     },
+     "input": {
+      "items": {
+       "$ref": "#/definitions/v2/UserInput"
+      },
+      "type": "array"
+     },
+     "model": {
+      "description": "Override the model for this turn and subsequent turns.",
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "outputSchema": {
+      "description": "Optional JSON Schema used to constrain the final assistant message for this turn."
+     },
+     "parentTurnId": {
+      "description": "ID of the turn that caused this new turn to start.\n\nSet this when starting work on behalf of another turn, such as delegated work in a different thread. Leave unset for work started directly by the user. Ignored when this request adds input to an active turn.",
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "personality": {
+      "anyOf": [
+       {
+        "$ref": "#/definitions/v2/Personality"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "@deprecated `friendly` and `pragmatic` no longer select a style. Changing this does not rewrite the thread's existing instructions."
+     },
+     "rootTurnId": {
+      "description": "ID of the first turn in the chain of work that led to this new turn.\n\nWhen setting `parentTurnId`, set this to the parent turn's `rootTurnId` when known. This keeps descendant work attributed to the original turn. If omitted, the new turn becomes its own root. Ignored when this request adds input to an active turn.",
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "sandboxPolicy": {
+      "anyOf": [
+       {
+        "$ref": "#/definitions/v2/SandboxPolicy"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Override the sandbox policy for this turn and subsequent turns."
+     },
+     "serviceTier": {
+      "description": "Override the service tier for this turn and subsequent turns.",
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "serviceTierForTurn": {
+      "description": "Override the service tier only when this request starts a new turn. Use \"default\" for standard speed. Omitted or null inherits the thread's tier. Does not change the thread's tier or a turn being steered.",
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "summary": {
+      "anyOf": [
+       {
+        "$ref": "#/definitions/v2/ReasoningSummary"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Override the reasoning summary for this turn and subsequent turns."
+     },
+     "threadId": {
+      "type": "string"
+     },
+     "toolOutput": {
+      "anyOf": [
+       {
+        "$ref": "#/definitions/v2/TurnToolOutput"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "turnTrigger": {
+      "description": "Optional source classification for the caller that starts this turn. Ignored when this request steers an already-active turn.",
+      "type": [
+       "string",
+       "null"
+      ]
+     }
+    },
+    "required": [
+     "input",
+     "threadId"
+    ],
+    "title": "TurnStartParams",
+    "type": "object"
+   },
+   "TurnStartResponse": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "properties": {
+     "turn": {
+      "$ref": "#/definitions/v2/Turn"
+     }
+    },
+    "required": [
+     "turn"
+    ],
+    "title": "TurnStartResponse",
+    "type": "object"
+   },
+   "TurnStartedNotification": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "properties": {
+     "threadId": {
+      "type": "string"
+     },
+     "turn": {
+      "$ref": "#/definitions/v2/Turn"
+     }
+    },
+    "required": [
+     "threadId",
+     "turn"
+    ],
+    "title": "TurnStartedNotification",
+    "type": "object"
+   },
+   "TurnStatus": {
+    "enum": [
+     "completed",
+     "interrupted",
+     "failed",
+     "inProgress"
+    ],
+    "type": "string"
+   },
+   "TurnSteerParams": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "properties": {
+     "clientUserMessageId": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "expectedTurnId": {
+      "description": "Required active turn id precondition. The request fails when it does not match the currently active turn.",
+      "type": "string"
+     },
+     "input": {
+      "items": {
+       "$ref": "#/definitions/v2/UserInput"
+      },
+      "type": "array"
+     },
+     "threadId": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "expectedTurnId",
+     "input",
+     "threadId"
+    ],
+    "title": "TurnSteerParams",
+    "type": "object"
+   },
+   "TurnToolOutput": {
+    "properties": {
+     "kind": {
+      "anyOf": [
+       {
+        "$ref": "#/definitions/v2/FunctionCallOutputKind"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Delegation and automation prompts require string output. Only an opening prompt can appear in a turn summary. Omit or pass null for legacy detection."
+     },
+     "name": {
+      "type": "string"
+     },
+     "namespace": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "output": {
+      "$ref": "#/definitions/v2/FunctionCallOutputBody"
+     },
+     "retain": {
+      "description": "Requests retention of this output in the thread's model history.",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "name",
+     "output"
+    ],
+    "type": "object"
+   },
+   "UserInput": {
+    "oneOf": [
+     {
+      "properties": {
+       "text": {
+        "type": "string"
+       },
+       "text_elements": {
+        "default": [],
+        "description": "UI-defined spans within `text` used to render or persist special elements.",
+        "items": {
+         "$ref": "#/definitions/v2/TextElement"
+        },
+        "type": "array"
+       },
+       "type": {
+        "enum": [
+         "text"
+        ],
+        "title": "TextUserInputType",
+        "type": "string"
+       }
+      },
+      "required": [
+       "text",
+       "type"
+      ],
+      "title": "TextUserInput",
+      "type": "object"
+     },
+     {
+      "anyOf": [
+       {
+        "properties": {
+         "url": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "url"
+        ],
+        "title": "UrlUserInput",
+        "type": "object"
+       },
+       {
+        "properties": {
+         "fileId": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "fileId"
+        ],
+        "title": "FileIdUserInput",
+        "type": "object"
+       }
+      ],
+      "properties": {
+       "detail": {
+        "anyOf": [
+         {
+          "$ref": "#/definitions/v2/ImageDetail"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null
+       },
+       "type": {
+        "enum": [
+         "image"
+        ],
+        "title": "ImageUserInputType",
+        "type": "string"
+       }
+      },
+      "required": [
+       "type"
+      ],
+      "title": "ImageUserInput",
+      "type": "object"
+     },
+     {
+      "properties": {
+       "detail": {
+        "anyOf": [
+         {
+          "$ref": "#/definitions/v2/ImageDetail"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null
+       },
+       "path": {
+        "type": "string"
+       },
+       "type": {
+        "enum": [
+         "localImage"
+        ],
+        "title": "LocalImageUserInputType",
+        "type": "string"
+       }
+      },
+      "required": [
+       "path",
+       "type"
+      ],
+      "title": "LocalImageUserInput",
+      "type": "object"
+     },
+     {
+      "anyOf": [
+       {
+        "properties": {
+         "url": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "url"
+        ],
+        "title": "UrlUserInput",
+        "type": "object"
+       },
+       {
+        "properties": {
+         "fileId": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "fileId"
+        ],
+        "title": "FileIdUserInput",
+        "type": "object"
+       }
+      ],
+      "properties": {
+       "type": {
+        "enum": [
+         "audio"
+        ],
+        "title": "AudioUserInputType",
+        "type": "string"
+       }
+      },
+      "required": [
+       "type"
+      ],
+      "title": "AudioUserInput",
+      "type": "object"
+     },
+     {
+      "properties": {
+       "path": {
+        "type": "string"
+       },
+       "type": {
+        "enum": [
+         "localAudio"
+        ],
+        "title": "LocalAudioUserInputType",
+        "type": "string"
+       }
+      },
+      "required": [
+       "path",
+       "type"
+      ],
+      "title": "LocalAudioUserInput",
+      "type": "object"
+     },
+     {
+      "properties": {
+       "name": {
+        "type": "string"
+       },
+       "path": {
+        "type": "string"
+       },
+       "type": {
+        "enum": [
+         "skill"
+        ],
+        "title": "SkillUserInputType",
+        "type": "string"
+       }
+      },
+      "required": [
+       "name",
+       "path",
+       "type"
+      ],
+      "title": "SkillUserInput",
+      "type": "object"
+     },
+     {
+      "properties": {
+       "name": {
+        "type": "string"
+       },
+       "path": {
+        "type": "string"
+       },
+       "type": {
+        "enum": [
+         "mention"
+        ],
+        "title": "MentionUserInputType",
+        "type": "string"
+       }
+      },
+      "required": [
+       "name",
+       "path",
+       "type"
+      ],
+      "title": "MentionUserInput",
+      "type": "object"
+     }
+    ]
+   },
+   "WebSearchAction": {
+    "oneOf": [
+     {
+      "properties": {
+       "queries": {
+        "items": {
+         "type": "string"
+        },
+        "type": [
+         "array",
+         "null"
+        ]
+       },
+       "query": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "type": {
+        "enum": [
+         "search"
+        ],
+        "title": "SearchWebSearchActionType",
+        "type": "string"
+       }
+      },
+      "required": [
+       "type"
+      ],
+      "title": "SearchWebSearchAction",
+      "type": "object"
+     },
+     {
+      "properties": {
+       "type": {
+        "enum": [
+         "openPage"
+        ],
+        "title": "OpenPageWebSearchActionType",
+        "type": "string"
+       },
+       "url": {
+        "type": [
+         "string",
+         "null"
+        ]
+       }
+      },
+      "required": [
+       "type"
+      ],
+      "title": "OpenPageWebSearchAction",
+      "type": "object"
+     },
+     {
+      "properties": {
+       "pattern": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "type": {
+        "enum": [
+         "findInPage"
+        ],
+        "title": "FindInPageWebSearchActionType",
+        "type": "string"
+       },
+       "url": {
+        "type": [
+         "string",
+         "null"
+        ]
+       }
+      },
+      "required": [
+       "type"
+      ],
+      "title": "FindInPageWebSearchAction",
+      "type": "object"
+     },
+     {
+      "properties": {
+       "type": {
+        "enum": [
+         "other"
+        ],
+        "title": "OtherWebSearchActionType",
+        "type": "string"
+       }
+      },
+      "required": [
+       "type"
+      ],
+      "title": "OtherWebSearchAction",
+      "type": "object"
+     }
+    ]
+   }
+  }
+ },
+ "methods": {
+  "client": [
+   "account/gatewayOAuth/cancel",
+   "account/gatewayOAuth/login",
+   "account/gatewayOAuth/read",
+   "account/login/cancel",
+   "account/login/start",
+   "account/logout",
+   "account/organizationMessages/dismiss",
+   "account/rateLimitResetCredit/consume",
+   "account/rateLimits/read",
+   "account/read",
+   "account/securitySetup/read",
+   "account/sendAddCreditsNudgeEmail",
+   "account/usage/read",
+   "account/workspaceMessages/read",
+   "app/installed",
+   "app/list",
+   "app/read",
+   "command/exec",
+   "command/exec/resize",
+   "command/exec/terminate",
+   "command/exec/write",
+   "config/batchWrite",
+   "config/mcpServer/reload",
+   "config/read",
+   "config/value/write",
+   "configRequirements/read",
+   "experimentalFeature/enablement/set",
+   "experimentalFeature/list",
+   "externalAgentConfig/detect",
+   "externalAgentConfig/import",
+   "externalAgentConfig/import/readHistories",
+   "externalAgentConfig/import/recordHistory",
+   "feedback/save",
+   "feedback/upload",
+   "fs/copy",
+   "fs/createDirectory",
+   "fs/getMetadata",
+   "fs/readDirectory",
+   "fs/readFile",
+   "fs/remove",
+   "fs/unwatch",
+   "fs/watch",
+   "fs/writeFile",
+   "fuzzyFileSearch",
+   "hooks/list",
+   "initialize",
+   "marketplace/add",
+   "marketplace/remove",
+   "marketplace/upgrade",
+   "mcpServer/oauth/login",
+   "mcpServer/resource/read",
+   "mcpServer/tool/call",
+   "mcpServerStatus/list",
+   "model/list",
+   "modelProvider/capabilities/read",
+   "modelProvider/config/write",
+   "modelProvider/default/set",
+   "modelProvider/list",
+   "permissionProfile/list",
+   "plugin/install",
+   "plugin/installed",
+   "plugin/list",
+   "plugin/read",
+   "plugin/reconcile",
+   "plugin/share/checkout",
+   "plugin/share/delete",
+   "plugin/share/list",
+   "plugin/share/save",
+   "plugin/share/updateTargets",
+   "plugin/skill/read",
+   "plugin/uninstall",
+   "review/start",
+   "skills/config/write",
+   "skills/extraRoots/set",
+   "skills/list",
+   "thread/approveGuardianDeniedAction",
+   "thread/archive",
+   "thread/attachment/add",
+   "thread/attachment/list",
+   "thread/attachment/remove",
+   "thread/attachmentOwner/list",
+   "thread/compact/start",
+   "thread/delete",
+   "thread/fork",
+   "thread/goal/clear",
+   "thread/goal/get",
+   "thread/goal/set",
+   "thread/inject_items",
+   "thread/items/list",
+   "thread/list",
+   "thread/loaded/list",
+   "thread/metadata/update",
+   "thread/name/set",
+   "thread/read",
+   "thread/resume",
+   "thread/revert",
+   "thread/section/move",
+   "thread/shellCommand",
+   "thread/start",
+   "thread/turns/list",
+   "thread/unarchive",
+   "thread/unsubscribe",
+   "threadSection/create",
+   "threadSection/delete",
+   "threadSection/list",
+   "threadSection/update",
+   "turn/interrupt",
+   "turn/start",
+   "turn/steer",
+   "windowsSandbox/readiness",
+   "windowsSandbox/setupStart"
+  ],
+  "clientNotify": [
+   "initialized"
+  ],
+  "notifications": [
+   "account/gatewayOAuth/changed",
+   "account/login/completed",
+   "account/rateLimits/updated",
+   "account/updated",
+   "app/list/updated",
+   "autoApprovalReview/strictReviewRequired",
+   "command/exec/outputDelta",
+   "configWarning",
+   "deprecationNotice",
+   "error",
+   "externalAgentConfig/import/completed",
+   "externalAgentConfig/import/progress",
+   "fs/changed",
+   "fuzzyFileSearch/sessionCompleted",
+   "fuzzyFileSearch/sessionUpdated",
+   "guardianWarning",
+   "hook/completed",
+   "hook/started",
+   "item/agentMessage/delta",
+   "item/autoApprovalReview/completed",
+   "item/autoApprovalReview/started",
+   "item/commandExecution/outputDelta",
+   "item/commandExecution/terminalInteraction",
+   "item/completed",
+   "item/fileChange/outputDelta",
+   "item/fileChange/patchUpdated",
+   "item/mcpToolCall/progress",
+   "item/plan/delta",
+   "item/reasoning/summaryPartAdded",
+   "item/reasoning/summaryTextDelta",
+   "item/reasoning/textDelta",
+   "item/started",
+   "mcpServer/event/stream/notification",
+   "mcpServer/oauthLogin/completed",
+   "mcpServer/startupStatus/updated",
+   "model/rerouted",
+   "model/safetyBuffering/updated",
+   "model/verification",
+   "modelProvider/authRecoveryCompleted",
+   "modelProvider/authRecoveryStarted",
+   "process/exited",
+   "process/outputDelta",
+   "project/changed",
+   "remoteControl/status/changed",
+   "serverRequest/resolved",
+   "skills/changed",
+   "thread/archived",
+   "thread/attachment/updated",
+   "thread/closed",
+   "thread/compacted",
+   "thread/deleted",
+   "thread/environment/connected",
+   "thread/environment/disconnected",
+   "thread/goal/cleared",
+   "thread/goal/updated",
+   "thread/name/updated",
+   "thread/prediction/updated",
+   "thread/project/updated",
+   "thread/queue/changed",
+   "thread/readState/changed",
+   "thread/realtime/closed",
+   "thread/realtime/error",
+   "thread/realtime/item/completed",
+   "thread/realtime/item/started",
+   "thread/realtime/item/transcript/delta",
+   "thread/realtime/itemAdded",
+   "thread/realtime/outputAudio/delta",
+   "thread/realtime/sdp",
+   "thread/realtime/started",
+   "thread/realtime/transcript/delta",
+   "thread/realtime/transcript/done",
+   "thread/reverted",
+   "thread/sample/textDelta",
+   "thread/search/partial",
+   "thread/section/changed",
+   "thread/settings/updated",
+   "thread/started",
+   "thread/status/changed",
+   "thread/tokenUsage/updated",
+   "thread/unarchived",
+   "turn/completed",
+   "turn/diff/updated",
+   "turn/moderationMetadata",
+   "turn/plan/updated",
+   "turn/started",
+   "warning",
+   "windows/worldWritableWarning",
+   "windowsSandbox/setupCompleted"
+  ],
+  "requests": [
+   "account/chatgptAuthTokens/refresh",
+   "applyPatchApproval",
+   "attestation/generate",
+   "execCommandApproval",
+   "item/commandExecution/requestApproval",
+   "item/fileChange/requestApproval",
+   "item/permissions/requestApproval",
+   "item/tool/call",
+   "item/tool/requestUserInput",
+   "mcpServer/elicitation/request"
+  ]
+ }
+}

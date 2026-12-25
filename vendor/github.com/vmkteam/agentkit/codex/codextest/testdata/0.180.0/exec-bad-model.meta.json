@@ -1,0 +1,33 @@
+{
+	"version": "0.180.0",
+	"args": [
+		"exec",
+		"--json",
+		"--sandbox",
+		"workspace-write",
+		"--skip-git-repo-check",
+		"--color",
+		"never",
+		"--model=gpt-nonexistent-9",
+		"-c",
+		"approval_policy=\"never\"",
+		"-c",
+		"analytics.enabled=false",
+		"-c",
+		"feedback.enabled=false",
+		"-c",
+		"check_for_update_on_startup=false",
+		"--ignore-user-config",
+		"--ignore-rules",
+		"-c",
+		"project_doc_max_bytes=0",
+		"--disable",
+		"apps",
+		"--disable",
+		"plugins",
+		"--disable",
+		"hooks",
+		"-"
+	],
+	"exit": 1
+}

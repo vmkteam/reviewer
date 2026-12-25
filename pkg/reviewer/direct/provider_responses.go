@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	openai "github.com/sashabaranov/go-openai"
+	"github.com/vmkteam/agentkit"
 )
 
 // defaultResponsesMaxTokens caps each response. Reasoning tokens count against
@@ -23,7 +24,7 @@ const defaultResponsesMaxTokens = defaultAnthropicMaxTokens
 type responsesProvider struct {
 	client    *openai.Client
 	model     string
-	pricing   Pricing
+	pricing   agentkit.Price
 	maxTokens int
 }
 
@@ -42,8 +43,8 @@ func NewResponsesProvider(cfg OpenAIConfig) (LLMProvider, error) {
 	}, nil
 }
 
-func (p *responsesProvider) Model() string    { return p.model }
-func (p *responsesProvider) Pricing() Pricing { return p.pricing }
+func (p *responsesProvider) Model() string           { return p.model }
+func (p *responsesProvider) Pricing() agentkit.Price { return p.pricing }
 
 func (p *responsesProvider) Complete(ctx context.Context, req Request) (Response, error) {
 	store := false

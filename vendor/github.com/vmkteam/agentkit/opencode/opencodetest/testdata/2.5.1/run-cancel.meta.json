@@ -1,0 +1,13 @@
+{
+	"version": "2.5.1",
+	"args": [
+		"run",
+		"--format",
+		"json",
+		"--standalone",
+		"--auto",
+		"--model",
+		"opencode/deepseek-v4.1-flash-free"
+	],
+	"exit": 143
+}

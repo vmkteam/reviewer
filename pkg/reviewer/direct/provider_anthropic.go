@@ -10,6 +10,7 @@ import (
 
 	"github.com/anthropics/anthropic-sdk-go"
 	"github.com/anthropics/anthropic-sdk-go/option"
+	"github.com/vmkteam/agentkit"
 )
 
 // defaultAnthropicMaxTokens caps each response. Adaptive thinking counts
@@ -24,7 +25,7 @@ type AnthropicConfig struct {
 	APIKey    string
 	BaseURL   string
 	Model     string
-	Pricing   Pricing
+	Pricing   agentkit.Price
 	Effort    string
 	MaxTokens int
 }
@@ -34,7 +35,7 @@ type AnthropicConfig struct {
 type anthropicProvider struct {
 	client    anthropic.Client
 	model     string
-	pricing   Pricing
+	pricing   agentkit.Price
 	effort    string
 	maxTokens int64
 }
@@ -66,8 +67,8 @@ func NewAnthropicProvider(cfg AnthropicConfig) (LLMProvider, error) {
 	}, nil
 }
 
-func (p *anthropicProvider) Model() string    { return p.model }
-func (p *anthropicProvider) Pricing() Pricing { return p.pricing }
+func (p *anthropicProvider) Model() string           { return p.model }
+func (p *anthropicProvider) Pricing() agentkit.Price { return p.pricing }
 
 // Complete sends one round, retrying transient failures with the same request —
 // a dropped stream mid-review must not throw away the whole run.

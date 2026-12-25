@@ -34,7 +34,7 @@ type fakeRunner struct {
 	err  error
 }
 
-func (f *fakeRunner) Run(context.Context, string) (*runner.ClaudeResult, error) {
+func (f *fakeRunner) Run(context.Context, string) (*runner.Result, error) {
 	if f.err != nil {
 		return nil, f.err
 	}
@@ -45,7 +45,7 @@ func (f *fakeRunner) Run(context.Context, string) (*runner.ClaudeResult, error) 
 			return nil, err
 		}
 	}
-	return &runner.ClaudeResult{}, nil
+	return &runner.Result{}, nil
 }
 func (f *fakeRunner) Name() string      { return f.name }
 func (f *fakeRunner) SetSession(string) {}
@@ -167,6 +167,25 @@ func TestRunMembers_ToleratesFailures(t *testing.T) {
 	assert.EqualValues(t, 2, bundles.Load(), "boom and empty members must each upload a debug bundle")
 }
 
+func TestProduceMember_CleansWhatTheBranchShips(t *testing.T) {
+	dir := t.TempDir()
+	names, outside := plantLinks(t, dir)
+	c := NewController(&Config{}, nil, slog.Default())
+	c.runnerFactory = func(mc *Config) (runner.ReviewRunner, error) {
+		return &fakeRunner{name: runner.RunnerClaude, dir: mc.Dir}, nil
+	}
+	out, err := c.produceMember(t.Context(), dir, "m", MemberSpec{Runner: runner.RunnerClaude}, "prompt")
+	require.NoError(t, err)
+	assert.Empty(t, out.mdFiles, "the member wrote none")
+	for _, name := range names[1:] { // review.json is the skeleton now
+		_, err = os.Lstat(filepath.Join(dir, name))
+		require.ErrorIs(t, err, os.ErrNotExist, name)
+	}
+	data, err := os.ReadFile(outside)
+	require.NoError(t, err)
+	assert.Equal(t, "SECRET", string(data))
+}
+
 // judgeRunner leaves the skeleton untouched on the first run (an "empty
 // review" judge flap) and fills review.json on the second.
 type judgeRunner struct {
@@ -174,15 +193,15 @@ type judgeRunner struct {
 	runs int
 }
 
-func (j *judgeRunner) Run(context.Context, string) (*runner.ClaudeResult, error) {
+func (j *judgeRunner) Run(context.Context, string) (*runner.Result, error) {
 	j.runs++
 	if j.runs == 1 {
-		return &runner.ClaudeResult{}, nil
+		return &runner.Result{}, nil
 	}
 	err := editReviewJSON(j.dir, func(d *rest.ReviewDraft) {
 		d.Issues = append(d.Issues, rest.ReviewDraftIssue{LocalID: "F1", Severity: "low", Title: "fused", FileType: "code"})
 	})
-	return &runner.ClaudeResult{}, err
+	return &runner.Result{}, err
 }
 func (j *judgeRunner) Name() string      { return runner.RunnerClaude }
 func (j *judgeRunner) SetSession(string) {}

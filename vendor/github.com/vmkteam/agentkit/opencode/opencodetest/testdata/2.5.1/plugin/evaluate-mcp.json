@@ -1,0 +1,1 @@
+{"sessionID":"ses_d6672990dffeX4JWb0MWXWGio7","agent":"build","action":"guard_secret_word","resources":["*"],"metadata":{"input":{}},"source":{"type":"tool","messageID":"msg_2998d6999001hKQFFPa4Ecxx5s","id":"call_805e56ca"},"effect":"allow","mcpServers":["guard"]}

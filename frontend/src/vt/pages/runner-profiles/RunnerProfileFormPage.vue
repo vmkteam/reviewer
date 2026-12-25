@@ -30,7 +30,7 @@
 
       <FormField label="Effort" :error="fieldError('effort')">
         <VSelect v-model="entity.effort">
-          <option :value="''">— default —</option>
+          <option :value="''">— default{{ effortUsed ? ' (xhigh)' : '' }} —</option>
           <option v-for="e in efforts" :key="e" :value="e">{{ e }}</option>
         </VSelect>
         <p v-if="!effortUsed" class="mt-1 text-xs text-fg-subtle">Ignored by this runner/provider.</p>
@@ -120,20 +120,23 @@ const efforts = ['low', 'medium', 'high', 'xhigh', 'max']
 const providers = ['anthropic', 'deepseek', 'openai', 'openai-compat']
 
 // Runner-dependent model suggestions for the datalist (free text still allowed).
-// Keep in sync with ResolveDefaults and the price table (PricingFor in
-// pkg/reviewer/direct/provider_factory.go). As of 2026-09.
+// The first one is the placeholder: keep it the model ResolveDefaults
+// (pkg/reviewer/ctl/config.go) picks, where it picks one. A model agentkit's
+// price table does not have runs too, but costs nothing in the reports.
+// As of 2026-12.
 const MODEL_SUGGESTIONS: Record<string, string[]> = {
-  claude: ['opus', 'sonnet', 'haiku', 'fable', 'claude-opus-5-5', 'claude-fable-5-1', 'claude-sonnet-5', 'claude-opus-5', 'claude-opus-4-8', 'claude-haiku-4-5'],
-  codex: ['gpt-6-sol', 'gpt-6-astra', 'gpt-6-luna', 'gpt-5.6-sol', 'gpt-5.6-terra', 'gpt-5.6-luna', 'gpt-5.5'],
-  opencode: ['anthropic/claude-opus-5-5', 'anthropic/claude-sonnet-5', 'openai/gpt-6-sol', 'openai/gpt-6-astra', 'deepseek/deepseek-v4-pro', 'deepseek/deepseek-flash'],
+  claude: ['opus', 'sonnet', 'haiku', 'fable', 'claude-opus-5-6', 'claude-fable-5-2', 'claude-sonnet-5-6', 'claude-haiku-5-5', 'claude-opus-5-5', 'claude-fable-5-1', 'claude-sonnet-5', 'claude-opus-5', 'claude-opus-4-8', 'claude-haiku-4-5'],
+  codex: ['gpt-6.3-astra', 'gpt-6.2-sol', 'gpt-6-sol', 'gpt-6-astra', 'gpt-6-luna', 'gpt-5.6-sol', 'gpt-5.6-terra', 'gpt-5.6-luna', 'gpt-5.5'],
+  opencode: ['anthropic/claude-opus-5-6', 'anthropic/claude-sonnet-5-6', 'openai/gpt-6.3-astra', 'openai/gpt-6.2-sol', 'anthropic/claude-opus-5-5', 'anthropic/claude-sonnet-5', 'openai/gpt-6-sol', 'openai/gpt-6-astra', 'deepseek/deepseek-v4-pro', 'deepseek/deepseek-flash'],
 }
 // For the direct runner, suggestions depend on the selected API provider.
 // Retired DeepSeek names (deepseek-v4-flash, deepseek-chat/reasoner) are omitted —
-// they are served as deepseek-flash.
+// they are served as deepseek-flash. claude-haiku-4-5 is omitted too: it takes
+// neither the adaptive thinking nor the effort the direct runner sends.
 const DIRECT_MODEL_SUGGESTIONS: Record<string, string[]> = {
-  anthropic: ['claude-opus-5-5', 'claude-fable-5-1', 'claude-sonnet-5', 'claude-opus-5', 'claude-opus-4-8', 'claude-haiku-4-5'],
+  anthropic: ['claude-opus-5-6', 'claude-fable-5-2', 'claude-sonnet-5-6', 'claude-haiku-5-5', 'claude-opus-5-5', 'claude-fable-5-1', 'claude-sonnet-5', 'claude-opus-5', 'claude-opus-4-8'],
   deepseek: ['deepseek-v4-pro', 'deepseek-flash'],
-  openai: ['gpt-6-sol', 'gpt-6-astra', 'gpt-6-luna', 'gpt-5.6-sol', 'gpt-5.6-terra', 'gpt-5.6-luna', 'gpt-5.5'],
+  openai: ['gpt-6.3-astra', 'gpt-6.2-sol', 'gpt-6-sol', 'gpt-6-astra', 'gpt-6-luna', 'gpt-5.6-sol', 'gpt-5.6-terra', 'gpt-5.6-luna', 'gpt-5.5'],
   'openai-compat': [],
 }
 // Default API base URL per direct provider, shown as the input placeholder.
@@ -169,11 +172,20 @@ const apiBaseURLPlaceholder = computed(() => PROVIDER_BASE_URL[entity.apiProvide
 
 // Effort is honoured by the claude/codex CLIs and by the direct runner's
 // anthropic/openai/deepseek providers (DeepSeek maps medium/xhigh to high
-// itself); opencode and openai-compat ignore it. Supported levels vary by model
-// (e.g. gpt-5.5 stops at xhigh).
-const effortUsed = computed(
-  () => entity.runner !== 'opencode' && !(entity.runner === 'direct' && entity.apiProvider === 'openai-compat'),
-)
+// itself); opencode and openai-compat ignore it, and so does openai behind a
+// proxy (direct.SendsEffort). Supported levels vary by model (e.g. gpt-5.5 stops
+// at xhigh).
+const effortUsed = computed(() => {
+  if (entity.runner === 'opencode') return false
+  if (entity.runner !== 'direct') return true
+  if (entity.apiProvider === 'openai') return isOpenAIEndpoint(entity.apiBaseURL)
+  return entity.apiProvider !== 'openai-compat'
+})
+
+function isOpenAIEndpoint(baseURL?: string): boolean {
+  if (!baseURL) return true
+  return URL.parse(baseURL)?.hostname === 'api.openai.com'
+}
 
 onMounted(() => {
   if (props.id) load(parseInt(props.id))

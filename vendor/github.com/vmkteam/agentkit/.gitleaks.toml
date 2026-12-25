@@ -1,0 +1,7 @@
+# What the default rules of gitleaks take for a key and is none.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "words of the tests: models that do not exist, the word of the test MCP server"
+regexes = ['''claude-(nonexistent|bogus)-\d''', '''kumquat-[0-9a-f]+''']

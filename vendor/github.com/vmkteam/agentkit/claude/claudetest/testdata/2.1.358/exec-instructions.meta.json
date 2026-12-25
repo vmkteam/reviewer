@@ -1,0 +1,15 @@
+{
+	"version": "2.1.358",
+	"args": [
+		"-p",
+		"--output-format=stream-json",
+		"--verbose",
+		"--model=claude-haiku-5-5",
+		"--append-system-prompt=End every answer with the word ZEBRA-41 on a line of its own.",
+		"--permission-mode=bypassPermissions",
+		"--setting-sources=",
+		"--settings={\"attribution\":{\"commit\":\"\",\"pr\":\"\"},\"includeCoAuthoredBy\":false}",
+		"--strict-mcp-config"
+	],
+	"exit": 0
+}

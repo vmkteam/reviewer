@@ -1,0 +1,86 @@
+{
+  "info": {
+    "id": "ses_d6674b2fdffeFchuIQ8FNktuj3",
+    "projectID": "ddafa4c5eb0d6af0494ecb74fecdaa2ac2a77e82",
+    "model": {
+      "id": "deepseek-v4.1-flash-free",
+      "providerID": "opencode",
+      "variant": "default"
+    },
+    "cost": 0,
+    "tokens": {
+      "input": 3684,
+      "output": 11,
+      "reasoning": 32,
+      "cache": {
+        "read": 1792,
+        "write": 0
+      }
+    },
+    "outcome": "succeeded",
+    "time": {
+      "created": 1797872372996,
+      "updated": 1797872374129,
+      "busy": 1797872373129,
+      "idle": 1797872374124,
+      "archived": 1797872373000
+    },
+    "title": "[redacted:session-title:ses_d6674b2fdffeFchuIQ8FNktuj3]",
+    "location": {
+      "directory": "/[redacted:session-directory:ses_d6674b2fdffeFchuIQ8FNktuj3]"
+    }
+  },
+  "messages": [
+    {
+      "id": "msg_2998b4d0b001DEB9A1izj0N24w",
+      "time": {
+        "created": 1797872373132
+      },
+      "text": "[redacted:text:msg_2998b4d0b001DEB9A1izj0N24w]",
+      "files": [],
+      "type": "user"
+    },
+    {
+      "id": "msg_2998b4d92001l24myZ08ZEXX72",
+      "time": {
+        "created": 1797872373139,
+        "firstToken": 1797872374114,
+        "streamed": 1797872374120,
+        "completed": 1797872374120
+      },
+      "type": "assistant",
+      "agent": "build",
+      "model": {
+        "id": "deepseek-v4.1-flash-free",
+        "providerID": "opencode",
+        "variant": "default"
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "[redacted:text:msg_2998b4d92001l24myZ08ZEXX72]"
+        }
+      ],
+      "finish": "stop",
+      "rawFinish": "stop",
+      "cost": 0,
+      "tokens": {
+        "input": 3590,
+        "output": 3,
+        "reasoning": 0,
+        "cache": {
+          "read": 1408,
+          "write": 0
+        }
+      }
+    },
+    {
+      "id": "msg_2998b516c001PxxweeiPuoeJ3i",
+      "time": {
+        "created": 1797872374124
+      },
+      "type": "idle",
+      "outcome": "succeeded"
+    }
+  ]
+}

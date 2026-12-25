@@ -1,13 +1,16 @@
 package main
 
 import (
+	"log/slog"
 	"slices"
 	"testing"
 
 	"reviewsrv/pkg/reviewer/ctl"
+	"reviewsrv/pkg/reviewer/runner"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/vmkteam/agentkit"
 )
 
 func TestServerPanelMembers(t *testing.T) {
@@ -107,4 +110,60 @@ func TestExplicitFlagsCountsMaxRoundsEnv(t *testing.T) {
 	t.Setenv(envMaxRounds, "200") // how CI sets the budget
 	assert.True(t, explicitFlags(none)("max-rounds"))
 	assert.False(t, explicitFlags(none)("model"), "other runner settings come from the profile in CI")
+}
+
+func TestBuildCLIRunner(t *testing.T) {
+	log := slog.New(slog.DiscardHandler)
+	build := func(t *testing.T, cfg ctl.Config) *runner.CLIRunner {
+		t.Helper()
+		rr, err := buildRunner(&cfg, log)
+		require.NoError(t, err)
+		r, ok := rr.(*runner.CLIRunner)
+		require.True(t, ok, "%T", rr)
+		return r
+	}
+
+	t.Run("no runner is claude", func(t *testing.T) {
+		r := build(t, ctl.Config{SessionID: "s", ContinueSession: true, Token: "tok", Effort: "high"})
+		assert.Equal(t, agentkit.Claude, r.Harness)
+		assert.Equal(t, "s", r.SessionID)
+		assert.True(t, r.ContinueSession)
+		assert.Equal(t, "tok", r.Token)
+		assert.Equal(t, "high", r.Effort)
+	})
+
+	t.Run("a codex sandbox is the access", func(t *testing.T) {
+		r := build(t, ctl.Config{Runner: runner.RunnerCodex, CodexSandbox: "danger-full-access"})
+		assert.Equal(t, agentkit.Full, r.Access)
+		_, err := buildRunner(&ctl.Config{Runner: runner.RunnerCodex, CodexSandbox: "all"}, log)
+		require.ErrorIs(t, err, errCodexSandbox)
+	})
+
+	t.Run("a codex sandbox means nothing to claude", func(t *testing.T) {
+		r := build(t, ctl.Config{Runner: runner.RunnerClaude, CodexSandbox: "all"})
+		assert.Empty(t, r.Access)
+	})
+
+	t.Run("opencode: auto approval only when allowed, no effort", func(t *testing.T) {
+		r := build(t, ctl.Config{Runner: runner.RunnerOpenCode, AllowDangerousPermissions: true, Effort: "high"})
+		assert.False(t, r.NoAutoApprove)
+		assert.Empty(t, r.Effort, "a variant of the model, which it may not have")
+		r = build(t, ctl.Config{Runner: runner.RunnerOpenCode, AllowDangerousPermissions: false})
+		assert.True(t, r.NoAutoApprove)
+	})
+}
+
+func TestCodexAccess(t *testing.T) {
+	for sandbox, want := range map[string]agentkit.Access{
+		"":                   agentkit.Write,
+		"workspace-write":    agentkit.Write,
+		"danger-full-access": agentkit.Full,
+		"read-only":          agentkit.ReadOnly,
+	} {
+		got, err := codexAccess(sandbox)
+		require.NoError(t, err, sandbox)
+		assert.Equal(t, want, got, sandbox)
+	}
+	_, err := codexAccess("--dangerously-bypass-approvals-and-sandbox")
+	require.ErrorIs(t, err, errCodexSandbox)
 }

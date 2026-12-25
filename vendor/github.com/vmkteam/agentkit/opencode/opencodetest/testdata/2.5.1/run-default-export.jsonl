@@ -1,0 +1,89 @@
+{
+  "info": {
+    "id": "ses_d6674d204ffeyLVv3RpskIXUks",
+    "projectID": "f08fb07415a58956bb3929a8a3c85a9c52ad5f69",
+    "cost": 0,
+    "tokens": {
+      "input": 3713,
+      "output": 3,
+      "reasoning": 15,
+      "cache": {
+        "read": 1280,
+        "write": 0
+      }
+    },
+    "outcome": "succeeded",
+    "time": {
+      "created": 1797872365053,
+      "updated": 1797872366333,
+      "busy": 1797872365206,
+      "idle": 1797872366337
+    },
+    "location": {
+      "directory": "/[redacted:session-directory:ses_d6674d204ffeyLVv3RpskIXUks]"
+    }
+  },
+  "messages": [
+    {
+      "id": "msg_2998b2e000010BjlgBnJX0KWRb",
+      "time": {
+        "created": 1797872365213
+      },
+      "text": "[redacted:text:msg_2998b2e000010BjlgBnJX0KWRb]",
+      "files": [],
+      "type": "user"
+    },
+    {
+      "id": "msg_2998b2ea70018EDr2U2rie5E47",
+      "time": {
+        "created": 1797872365226,
+        "firstToken": 1797872366258,
+        "streamed": 1797872366332,
+        "completed": 1797872366333
+      },
+      "type": "assistant",
+      "agent": "build",
+      "model": {
+        "id": "deepseek-v4.1-flash-free",
+        "providerID": "opencode"
+      },
+      "content": [
+        {
+          "type": "reasoning",
+          "text": "[redacted:reasoning:msg_2998b2ea70018EDr2U2rie5E47]",
+          "native": {
+            "redacted": "reasoning-native:msg_2998b2ea70018EDr2U2rie5E47"
+          },
+          "time": {
+            "created": 1797872366259,
+            "completed": 1797872366329
+          }
+        },
+        {
+          "type": "text",
+          "text": "[redacted:text:msg_2998b2ea70018EDr2U2rie5E47]"
+        }
+      ],
+      "finish": "stop",
+      "rawFinish": "stop",
+      "cost": 0,
+      "tokens": {
+        "input": 3713,
+        "output": 3,
+        "reasoning": 15,
+        "cache": {
+          "read": 1280,
+          "write": 0
+        }
+      }
+    },
+    {
+      "id": "msg_2998b3301001l2nm6pueBsoSuM",
+      "time": {
+        "created": 1797872366337
+      },
+      "type": "idle",
+      "outcome": "succeeded"
+    }
+  ]
+}

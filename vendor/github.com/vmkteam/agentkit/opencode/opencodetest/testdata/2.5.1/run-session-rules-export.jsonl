@@ -1,0 +1,38 @@
+{
+  "info": {
+    "id": "ses_d5805ccddffeXMR3UHmX9XvCjV",
+    "projectID": "859391cd50a6bb87912dd557b57bffe00787803c",
+    "model": {
+      "id": "fake-1",
+      "providerID": "agentkit",
+      "variant": "default"
+    },
+    "cost": 0,
+    "tokens": {
+      "input": 0,
+      "output": 0,
+      "reasoning": 0,
+      "cache": {
+        "read": 0,
+        "write": 0
+      }
+    },
+    "time": {
+      "created": 1798114521892,
+      "updated": 1798114521892
+    },
+    "title": "[redacted:session-title:ses_d5805ccddffeXMR3UHmX9XvCjV]",
+    "subpath": "../../../../../../../..$TMPDIR/TestLiveOpencodeSessionRules3308172932/002",
+    "permissions": [
+      {
+        "action": "shell",
+        "resource": "*",
+        "effect": "allow"
+      }
+    ],
+    "location": {
+      "directory": "/[redacted:session-directory:ses_d5805ccddffeXMR3UHmX9XvCjV]"
+    }
+  },
+  "messages": []
+}

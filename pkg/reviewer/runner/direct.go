@@ -6,20 +6,12 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
-	"path/filepath"
 	"time"
 
 	"reviewsrv/pkg/reviewer"
 	"reviewsrv/pkg/reviewer/direct"
-)
 
-// directSessionLog is the transcript file written next to the run for analysis.
-const directSessionLog = "direct-output.jsonl"
-
-// ClaudeResult.Subtype values for a direct run.
-const (
-	directSubtypeSuccess = "success"
-	directSubtypeError   = "error"
+	"github.com/vmkteam/agentkit"
 )
 
 // RunnerDirect identifies the direct-API runner (no claude/opencode CLI).
@@ -29,7 +21,7 @@ const RunnerDirect = "direct"
 var _ ReviewRunner = (*DirectRunner)(nil)
 
 // DirectRunner drives an LLM through a direct API with a narrow review tool set
-// and maps the result onto ClaudeResult so the rest of the controller is unchanged.
+// and maps the result onto Result, as the CLI runners give it.
 type DirectRunner struct {
 	Provider direct.LLMProvider
 	Dir      string
@@ -46,6 +38,8 @@ type DirectRunner struct {
 	// for 1M-context providers so mid-run compaction (a full cache re-write)
 	// doesn't fire on reviews that comfortably fit the window.
 	CompactAt int
+	// Timeout caps one Run; zero is no limit.
+	Timeout time.Duration
 	// Tracker enables the tracker-scoped http_fetch tool (see direct.TrackerConfig).
 	Tracker *direct.TrackerConfig
 	Log     *slog.Logger
@@ -59,12 +53,15 @@ func (r *DirectRunner) Name() string { return RunnerDirect }
 // always produces a filled review.json.
 func (r *DirectRunner) SetSession(string) {}
 
-// Run executes the agent loop and maps the result onto ClaudeResult.
-func (r *DirectRunner) Run(ctx context.Context, prompt string) (*ClaudeResult, error) {
-	// Cap the whole run like the CLI runners do (runnerTimeout), so a hung API
-	// or runaway loop can't stall a CI job when the caller passed no deadline.
-	ctx, cancel := context.WithTimeout(ctx, runnerTimeout)
-	defer cancel()
+// Run executes the agent loop and maps the result onto Result.
+func (r *DirectRunner) Run(ctx context.Context, prompt string) (*Result, error) {
+	// Cap the whole run like the CLI runners do, so a hung API or runaway loop
+	// can't stall a CI job.
+	if r.Timeout > 0 {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, r.Timeout)
+		defer cancel()
+	}
 
 	// CI branch names rarely resolve in a CI clone; map them onto refs that do.
 	// Local runs carry no CI branch metadata; without a base the preload and the
@@ -135,15 +132,16 @@ func (r *DirectRunner) Run(ctx context.Context, prompt string) (*ClaudeResult, e
 	// execution contract (tools + submit_review), not project/language specifics.
 	start := time.Now()
 	res, err := direct.Run(ctx, r.Provider, reg, direct.SystemPrompt, userPrompt, opts)
-	elapsedMs := int(time.Since(start).Milliseconds())
+	took := time.Since(start)
 	if res == nil {
 		return nil, err
 	}
 
 	r.logResult(ctx, res)
-	cr := directToClaudeResult(res)
-	cr.DurationMs = elapsedMs
-	cr.DurationAPIMs = res.DurationAPIMs // provider time only, not local tool time
+	cr := directResult(res, took)
+	if cr.Cost.Source == agentkit.Unknown && r.Log != nil {
+		r.Log.WarnContext(ctx, noPriceMsg, "model", res.Model)
+	}
 
 	if err != nil {
 		return cr, err
@@ -164,10 +162,9 @@ func (r *DirectRunner) Run(ctx context.Context, prompt string) (*ClaudeResult, e
 func (r *DirectRunner) attachSessionLog(ctx context.Context, opts *direct.Options) func() {
 	var enc *json.Encoder
 	closeFn := func() {}
-	path := filepath.Join(r.Dir, directSessionLog)
-	if f, err := os.Create(path); err != nil {
+	if f, err := reviewer.OpenArtifact(r.Dir, reviewer.DirectSessionLog, os.O_TRUNC); err != nil {
 		if r.Log != nil {
-			r.Log.WarnContext(ctx, "direct: cannot open session log", "path", path, "err", err)
+			r.Log.WarnContext(ctx, "direct: cannot open session log", "dir", r.Dir, "err", err)
 		}
 	} else {
 		enc = json.NewEncoder(f)
@@ -243,42 +240,27 @@ func (r *DirectRunner) logResult(ctx context.Context, res *direct.Result) {
 	)
 }
 
-// directToClaudeResult maps a direct.Result onto the canonical ClaudeResult shape
-// so ToModelInfo and downstream code stay unchanged.
-func directToClaudeResult(res *direct.Result) *ClaudeResult {
-	subtype := directSubtypeSuccess
-	if !res.Submitted {
-		subtype = directSubtypeError
+// directResult maps a direct.Result onto Result. The cost is the loop's, priced
+// from its table: an estimate, or unknown where the table has no price for the
+// tokens spent. The API duration is the provider's time only, not the local
+// tools'.
+func directResult(res *direct.Result, took time.Duration) *Result {
+	u := res.Usage.ToAgentkit()
+	cost := agentkit.Cost{USD: res.CostUsd, Source: agentkit.Estimated}
+	if res.CostUsd == 0 && u.Total() > 0 {
+		cost.Source = agentkit.Unknown
 	}
-	return &ClaudeResult{
-		Type:         claudeResultType,
-		Subtype:      subtype,
-		TotalCostUSD: res.CostUsd,
-		NumTurns:     res.Rounds,
-		StopReason:   res.StopReason,
-		IsError:      !res.Submitted,
-		Usage:        claudeUsage(res.Usage),
-		ModelUsage:   map[string]ClaudeModelUse{res.Model: modelUse(res.Usage, res.CostUsd)},
+	r := &Result{Result: agentkit.Result{
+		Model:       res.Model,
+		Turns:       res.Rounds,
+		Usage:       u,
+		Cost:        cost,
+		Duration:    took,
+		APIDuration: time.Duration(res.DurationAPIMs) * time.Millisecond,
+		Stop:        res.StopReason,
+	}}
+	if res.Model != "" {
+		r.Models = map[string]agentkit.ModelUse{res.Model: {Usage: u, Cost: cost}}
 	}
-}
-
-// claudeUsage maps direct token usage onto the ClaudeResult usage shape.
-func claudeUsage(u direct.Usage) ClaudeUsage {
-	return ClaudeUsage{
-		InputTokens:              u.InputTokens,
-		OutputTokens:             u.OutputTokens,
-		CacheReadInputTokens:     u.CacheReadTokens,
-		CacheCreationInputTokens: u.CacheWriteTokens,
-	}
-}
-
-// modelUse maps direct token usage and its cost onto a ClaudeResult.ModelUsage entry.
-func modelUse(u direct.Usage, cost float64) ClaudeModelUse {
-	return ClaudeModelUse{
-		InputTokens:              u.InputTokens,
-		OutputTokens:             u.OutputTokens,
-		CacheReadInputTokens:     u.CacheReadTokens,
-		CacheCreationInputTokens: u.CacheWriteTokens,
-		CostUSD:                  cost,
-	}
+	return r
 }

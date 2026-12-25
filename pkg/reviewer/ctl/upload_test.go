@@ -319,6 +319,72 @@ func TestCleanReviewArtifacts(t *testing.T) {
 	require.NoError(t, CleanReviewArtifacts(dir))
 }
 
+func TestDebugArtifactsHaveEverySessionLog(t *testing.T) {
+	dir := t.TempDir()
+	logs := []string{"claude-output.json", "codex-output.jsonl", "opencode-output.jsonl", "direct-output.jsonl"}
+	for _, name := range logs {
+		require.NoError(t, os.WriteFile(filepath.Join(dir, name), []byte(name), 0o644))
+	}
+	files := CollectDebugArtifacts(dir)
+	for _, name := range logs {
+		assert.Equal(t, name, string(files[name]))
+	}
+	require.NoError(t, CleanReviewArtifacts(dir))
+	for _, name := range logs {
+		assert.NoFileExists(t, filepath.Join(dir, name))
+	}
+}
+
+// plantLinks puts links to a file outside of dir under the names of artifacts, as
+// a reviewed branch may, and returns the names and that file.
+func plantLinks(t *testing.T, dir string) ([]string, string) {
+	t.Helper()
+	outside := filepath.Join(t.TempDir(), "secret")
+	require.NoError(t, os.WriteFile(outside, []byte("SECRET"), 0o600))
+	names := []string{"review.json", "codex-output.jsonl", "R1.a.md", "R1.b.md"} // two of a type
+	for _, name := range names {
+		require.NoError(t, os.Symlink(outside, filepath.Join(dir, name)))
+	}
+	return names, outside
+}
+
+func TestArtifactsAreNotFollowedOutOfTheCheckout(t *testing.T) {
+	dir := t.TempDir()
+	names, outside := plantLinks(t, dir)
+
+	assert.Empty(t, CollectDebugArtifacts(dir))
+	md, err := FindMDFiles(dir)
+	require.NoError(t, err)
+	assert.Empty(t, md)
+	require.Error(t, WriteReviewSkeleton(dir, &Config{}))
+
+	require.NoError(t, CleanReviewArtifacts(dir))
+	for _, name := range names {
+		_, err = os.Lstat(filepath.Join(dir, name))
+		require.ErrorIs(t, err, os.ErrNotExist, name)
+	}
+	data, err := os.ReadFile(outside)
+	require.NoError(t, err)
+	assert.Equal(t, "SECRET", string(data), "only the links go")
+}
+
+func TestArtifactsAreNotLinksWithinTheCheckout(t *testing.T) {
+	// The config of a CI clone holds the job's token.
+	dir := t.TempDir()
+	config := filepath.Join(dir, ".git", "config")
+	require.NoError(t, os.Mkdir(filepath.Dir(config), 0o755))
+	require.NoError(t, os.WriteFile(config, []byte("TOKEN"), 0o600))
+	for _, name := range []string{"review.json", "claude-output.json"} {
+		require.NoError(t, os.Symlink(filepath.Join(".git", "config"), filepath.Join(dir, name)))
+	}
+
+	assert.Empty(t, CollectDebugArtifacts(dir))
+	require.Error(t, WriteReviewSkeleton(dir, &Config{}))
+	data, err := os.ReadFile(config)
+	require.NoError(t, err)
+	assert.Equal(t, "TOKEN", string(data))
+}
+
 func TestCollectDebugArtifactsWithoutDir(t *testing.T) {
 	dir := t.TempDir()
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "review.json"), []byte("{}"), 0o600))

@@ -158,12 +158,12 @@ reviewctl version   # Print version
 
 Key flags: `--key`, `--url`, `--runner` (`claude` | `opencode` | `codex` | `direct`), `--model`, `--session` (prompt cache reuse), `--continue` (resume last session), `--allow-dangerous-permissions` (opencode `--auto`; default `true` for unattended CI). All flags have env variable equivalents for CI. See `reviewctl --help` for details.
 
-**Runners:** the runner and its model/effort/provider come from the project's **runner profile** (configured in the admin panel and fetched at run time); CI does not pass them. The `--runner`/`--model`/`--effort`/`--api-*` flags still override the profile for local runs.
+**Runners:** the CLI runners go through [agentkit](https://github.com/vmkteam/agentkit). The runner and its model/effort/provider come from the project's **runner profile** (configured in the admin panel and fetched at run time); CI does not pass them. The `--runner`/`--model`/`--effort`/`--api-*` flags still override the profile for local runs. Without an effort in either, `claude`, `codex` and `direct` run on `xhigh`.
 
 - `claude` (default) — Claude Code CLI, full agentic exploration.
-- `opencode` — opencode CLI (any provider configured in opencode, incl. OpenRouter), `--model provider/model`. Runs on the operator's own opencode config only (project config, formatters and LSP off) and refuses a checkout that ships `.opencode/` or `opencode.json(c)`: opencode would execute their plugins with the job's secrets, and no opencode switch prevents it.
-- `codex` — `codex exec` CLI (OpenAI Codex), `--model gpt-6-sol` by default; `--effort` maps to `model_reasoning_effort`.
-- `direct` — calls the LLM API itself (no CLI) with a narrow review tool set (read/grep/glob/git_diff/ast, plus `http_fetch` scoped to the project's task tracker). Prompt caching + diff preload make it the cheapest and fastest path. Adds `--api-provider` (`deepseek` | `openai` (Responses API) | `openai-compat` | `anthropic`), `--api-base-url`, `--effort` (`low`..`max`); the API key comes from `REVIEW_API_KEY` (or `ANTHROPIC_API_KEY` / `DEEPSEEK_API_KEY` / `OPENAI_API_KEY`). The `ast_*` navigation tools shell out to the optional [`ast-index`](https://github.com/defendend/Claude-ast-index-search) binary — auto-detected on `PATH` (the generated CI image installs it), with the index rebuilt per run; when absent the tools are simply not offered.
+- `opencode` — opencode CLI (any provider configured in opencode, incl. OpenRouter), `--model provider/model`. Runs on the operator's own opencode config only (project config, formatters and LSP off) and refuses a checkout that ships `.opencode/` or `opencode.json(c)`: opencode would execute their plugins with the job's secrets, and the switches against it are variables opencode has renamed before. opencode older than 2.5.1 is refused.
+- `codex` — `codex exec` CLI (OpenAI Codex), `--model gpt-6.3-astra` by default; `--effort` maps to `model_reasoning_effort`.
+- `direct` — calls the LLM API itself (no CLI) with a narrow review tool set (read/grep/glob/git_diff/ast, plus `http_fetch` scoped to the project's task tracker). Prompt caching + diff preload make it the cheapest and fastest path. Adds `--api-provider` (`deepseek` | `openai` (Responses API) | `openai-compat` | `anthropic`), `--api-base-url`, `--effort` (`low`..`max`), `claude-opus-5-6` by default for `anthropic`; the API key comes from `REVIEW_API_KEY` (or `ANTHROPIC_API_KEY` / `DEEPSEEK_API_KEY` / `OPENAI_API_KEY`). The `ast_*` navigation tools shell out to the optional [`ast-index`](https://github.com/defendend/Claude-ast-index-search) binary — auto-detected on `PATH` (the generated CI image installs it), with the index rebuilt per run; when absent the tools are simply not offered.
 
 **Task tracker access:** the tracker token never appears in the prompt. reviewctl fetches it with the review config and hands it to runners out-of-band: CLI runners get it as the `REVIEW_TRACKER_TOKEN` env var (prompts reference `$REVIEW_TRACKER_TOKEN` in curl instructions), the `direct` runner offers the model an `http_fetch` tool locked to the tracker origin that injects the `Authorization` header itself. A `REVIEW_TRACKER_TOKEN` CI variable overrides the server-stored token. Backward compatible in both directions: a legacy reviewctl (which doesn't export the env var) receives the old-style prompt with the token substituted in, and a new reviewctl against an older server falls back to the same legacy prompt.
 
@@ -192,7 +192,7 @@ The admin panel (`/vt/`) provides ready-to-use CI configuration:
 3. Add CI/CD variables to your GitLab project:
    - `PROJECT_KEY` — project key from reviewer
    - `REVIEWSRV_URL` — reviewer server URL
-   - credentials for the project's runner profile — e.g. `ANTHROPIC_API_KEY` for the `claude` runner, `DEEPSEEK_API_KEY`/`OPENAI_API_KEY`/`REVIEW_API_KEY` for the `direct` runner (or set a fallback token on the profile)
+   - credentials for the project's runner profile — e.g. `ANTHROPIC_API_KEY` for the `claude` runner, `CODEX_API_KEY` for the `codex` runner, `DEEPSEEK_API_KEY`/`OPENAI_API_KEY`/`REVIEW_API_KEY` for the `direct` runner (or set a fallback token on the profile)
    - `REVIEWER_GITLAB_TOKEN` — GitLab token for MR comments (optional)
 4. Paste the generated YAML into your repository's `.gitlab-ci.yml`.
 
@@ -256,7 +256,7 @@ Besides HTTP and DB-pool metrics, `/metrics` (Prometheus) exposes the outcome of
 | `reviewer_run_cost_usd_total` | `project`, `runner`, `status` | Dollars spent by runs, failed ones included |
 
 - `status`: `ok` \| `failed` \| `cancelled` (the CI job was cancelled — not a failure) \| `timeout`.
-- `reason` (for `failed`): `billing` (provider credit balance exhausted), `auth`, `rate_limit`, `api_error` (provider 5xx / overload / dropped stream, after retries), `max_rounds`, `truncated`, `not_submitted` (the last three from the `direct` runner), `other`.
+- `reason` (for `failed`): `billing` (the credit balance is exhausted or the plan's limit is used up: the run's log says which, as `failure=billing` or `failure=quota`, and for a limit when it resets, `resetAt`), `auth`, `rate_limit`, `api_error` (provider 5xx / overload / dropped stream, after retries), `max_rounds`, `truncated`, `not_submitted` (the last three from the `direct` runner), `other`.
 - `project` is the project title (`unknown` for an unknown key); a runner outside `claude`/`opencode`/`codex`/`direct` is `other`.
 
 Alerting examples:

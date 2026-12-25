@@ -19,7 +19,7 @@ reviewctl поддерживает два режима переиспользо�
 
 ### Session ID
 
-Session ID возвращается в `ClaudeResult.SessionID` и сохраняется в `review.modelInfo.sessionId`. Для повторного запуска:
+Session ID возвращается в `runner.Result.Session` и сохраняется в `review.modelInfo.sessionId`. Для повторного запуска:
 
 ```bash
 reviewctl review --session "12308e53-d706-4afa-9ee0-aa86052e927d" ...

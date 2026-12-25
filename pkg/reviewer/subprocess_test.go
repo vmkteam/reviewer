@@ -15,7 +15,7 @@ func TestChildEnv(t *testing.T) {
 	t.Setenv("ANTHROPIC_API_KEY", "sk-ant")
 
 	vars := map[string]string{}
-	for _, kv := range ChildEnv("REVIEW_TRACKER_TOKEN=tracker") {
+	for _, kv := range ChildEnv() {
 		name, value, _ := strings.Cut(kv, "=")
 		vars[name] = value
 	}
@@ -23,6 +23,5 @@ func TestChildEnv(t *testing.T) {
 		assert.NotContains(t, vars, name)
 	}
 	assert.Equal(t, "sk-ant", vars["ANTHROPIC_API_KEY"], "provider keys stay: the CLIs read them")
-	assert.Equal(t, "tracker", vars["REVIEW_TRACKER_TOKEN"])
 	assert.Contains(t, vars, "PATH")
 }

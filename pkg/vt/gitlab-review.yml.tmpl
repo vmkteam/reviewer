@@ -45,7 +45,8 @@ pipeline-ok:
 # LLM credentials: the runner profile (configured on the server) supplies the runner,
 # model and an optional API token. Provide a key here only when the profile has none —
 # REVIEW_API_KEY (provider-agnostic) or the provider-specific var
-# (ANTHROPIC_API_KEY / OPENAI_API_KEY / DEEPSEEK_API_KEY). reviewctl fails fast if no
+# (ANTHROPIC_API_KEY / OPENAI_API_KEY / DEEPSEEK_API_KEY; CODEX_API_KEY for the codex
+# runner, which does not read OPENAI_API_KEY). reviewctl fails fast if no
 # credential is available from either the profile or the environment.
 # Optional: REVIEWSRV_PUBLIC_URL — browser-facing URL for MR comment links when it differs from REVIEWSRV_URL (e.g. internal vs public DNS).
 # Optional: REVIEW_TRACKER_TOKEN — task-tracker API token override; wins over the token stored

@@ -1,0 +1,15 @@
+{
+	"version": "2.1.358",
+	"args": [
+		"-p",
+		"--output-format=stream-json",
+		"--verbose",
+		"--model=claude-haiku-5-5",
+		"--resume=9d93cf60-f30e-4fea-a9e6-f0592298c692",
+		"--permission-mode=bypassPermissions",
+		"--setting-sources=",
+		"--settings={\"attribution\":{\"commit\":\"\",\"pr\":\"\"},\"includeCoAuthoredBy\":false}",
+		"--strict-mcp-config"
+	],
+	"exit": 0
+}

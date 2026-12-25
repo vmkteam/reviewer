@@ -319,6 +319,11 @@ func (c *Controller) produceMember(ctx context.Context, dir, label string, m Mem
 		return nil, fmt.Errorf("build runner: %w", err)
 	}
 	rr = trackSpend(built)
+	// A fresh worktree holds no output of an earlier run, but it may hold files
+	// of the reviewed branch under the same names.
+	if cerr := CleanReviewArtifacts(mc.Dir); cerr != nil {
+		c.log.WarnContext(ctx, "clean review artifacts", "member", label, "err", cerr)
+	}
 	if err = WriteReviewSkeleton(mc.Dir, &mc); err != nil {
 		return nil, fmt.Errorf("write review.json skeleton: %w", err)
 	}

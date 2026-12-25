@@ -1,0 +1,15 @@
+{
+	"version": "2.1.358",
+	"args": [
+		"-p",
+		"--output-format=stream-json",
+		"--verbose",
+		"--model=claude-haiku-5-5",
+		"--permission-mode=bypassPermissions",
+		"--setting-sources=",
+		"--settings={\"attribution\":{\"commit\":\"\",\"pr\":\"\"},\"includeCoAuthoredBy\":false}",
+		"--strict-mcp-config",
+		"--mcp-config={\"mcpServers\":{\"agentkit\":{\"type\":\"http\",\"url\":\"http://127.0.0.1:59580/mcp\",\"headers\":{\"Authorization\":\"Bearer ${AGENTKIT_MCP_TOKEN}\"}}}}"
+	],
+	"exit": 0
+}

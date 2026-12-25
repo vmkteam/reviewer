@@ -70,6 +70,37 @@ func TestProviderReasonOpenAIShapes(t *testing.T) {
 	require.Equal(t, reviewer.RunReasonAPIError, providerReason(&url.Error{Op: "Post", URL: "x", Err: io.ErrUnexpectedEOF}))
 }
 
+// TestOpenAIErrors is what an OpenAI-protocol answer means for the run and
+// whether it is worth a retry: OpenAI's own answers and those of the gateways in
+// front of it, which say less in the type and the code than in the status.
+func TestOpenAIErrors(t *testing.T) {
+	const generic = "invalid_request_error"
+	tests := []struct {
+		name      string
+		err       openai.APIError
+		reason    string
+		transient bool
+	}{
+		{"a rate limit", openai.APIError{HTTPStatusCode: 429, Type: "requests", Code: "rate_limit_exceeded"}, reviewer.RunReasonRateLimit, true},
+		{"an exhausted quota", openai.APIError{HTTPStatusCode: 429, Type: "insufficient_quota", Code: "insufficient_quota"}, reviewer.RunReasonBilling, false},
+		{"an exhausted quota, the code is the status", openai.APIError{HTTPStatusCode: 429, Type: "insufficient_quota", Code: "429"}, reviewer.RunReasonBilling, false},
+		{"an exhausted quota under a gateway's own code", openai.APIError{HTTPStatusCode: 429, Type: "insufficient_quota", Code: "account_limit"}, reviewer.RunReasonBilling, false},
+		{"an exhausted quota, in the text only", openai.APIError{HTTPStatusCode: 429, Message: "insufficient_quota: check your plan"}, reviewer.RunReasonBilling, false},
+		{"a model the key has no access to", openai.APIError{HTTPStatusCode: 403, Type: generic, Code: "model_not_found"}, reviewer.RunReasonAuth, false},
+		{"a bad request", openai.APIError{HTTPStatusCode: 400, Type: generic}, reviewer.RunReasonOther, false},
+		{"a gateway's rate limit", openai.APIError{HTTPStatusCode: 429, Type: generic}, reviewer.RunReasonRateLimit, true},
+		{"a gateway's failure", openai.APIError{HTTPStatusCode: 502, Type: generic, Code: "502"}, reviewer.RunReasonAPIError, true},
+		{"a gateway's wrong key", openai.APIError{HTTPStatusCode: 401, Type: generic}, reviewer.RunReasonAuth, false},
+		{"a gateway's empty balance", openai.APIError{HTTPStatusCode: 402, Type: generic}, reviewer.RunReasonBilling, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			require.Equal(t, tt.reason, providerReason(&tt.err))
+			require.Equal(t, tt.transient, isOpenAITransient(&tt.err))
+		})
+	}
+}
+
 func TestToOpenAIMessagesSkipsBareAssistant(t *testing.T) {
 	// A bare assistant turn (no content, no tool calls) must be dropped — the
 	// DeepSeek/OpenAI API rejects it ("content or tool_calls must be set").

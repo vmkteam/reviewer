@@ -1,0 +1,16 @@
+{
+	"version": "2.1.358",
+	"args": [
+		"-p",
+		"--output-format=stream-json",
+		"--verbose",
+		"--model=claude-haiku-5-5",
+		"--resume=3f1c2a9e-0000-4000-8000-000000000001",
+		"--permission-mode=bypassPermissions",
+		"--setting-sources=",
+		"--settings={\"attribution\":{\"commit\":\"\",\"pr\":\"\"},\"includeCoAuthoredBy\":false}",
+		"--strict-mcp-config"
+	],
+	"exit": 1,
+	"stderr": "No conversation found with session ID: 3f1c2a9e-0000-4000-8000-000000000001"
+}

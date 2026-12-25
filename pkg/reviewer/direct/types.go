@@ -8,7 +8,11 @@
 // its own SDK. See docs/llm/DirectAPIRunner.Spec.md for the design.
 package direct
 
-import "encoding/json"
+import (
+	"encoding/json"
+
+	"github.com/vmkteam/agentkit"
+)
 
 // Role identifies who produced a Message.
 type Role string
@@ -95,7 +99,7 @@ type Response struct {
 
 // SplitInput builds a Usage from OpenAI-style counters, where input includes the
 // cached and cache-written tokens, so InputTokens is the uncached remainder —
-// the Anthropic semantics Pricing.Cost expects.
+// the Anthropic semantics, as agentkit.Usage has them.
 func SplitInput(input, cached, written, output int) Usage {
 	cached = min(max(cached, 0), input)
 	written = min(max(written, 0), input-cached)
@@ -105,6 +109,11 @@ func SplitInput(input, cached, written, output int) Usage {
 		CacheReadTokens:  cached,
 		CacheWriteTokens: written,
 	}
+}
+
+// ToAgentkit is u as agentkit counts it.
+func (u Usage) ToAgentkit() agentkit.Usage {
+	return agentkit.Usage{Input: u.InputTokens, CachedInput: u.CacheReadTokens, CacheWrite: u.CacheWriteTokens, Output: u.OutputTokens}
 }
 
 // sumUsage accumulates token counters across rounds.

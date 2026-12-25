@@ -8,6 +8,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/vmkteam/agentkit"
 )
 
 func TestRunOutcome(t *testing.T) {
@@ -69,32 +70,36 @@ func TestNormalizeRunOutcome(t *testing.T) {
 	}
 }
 
-func TestReasonFromMessage(t *testing.T) {
-	for _, tt := range []struct{ msg, want string }{
-		{"unexpected status 401 Unauthorized: Incorrect API key provided", RunReasonAuth},
-		{"exceeded retry limit, last status: 429 Too Many Requests", RunReasonRateLimit},
-		{"You've hit your usage limit. Upgrade to Pro", RunReasonBilling},
-		{"status 429: insufficient_quota", RunReasonBilling},
-		{"HTTP 502 Bad Gateway", RunReasonAPIError},
-		{"stream disconnected: model is overloaded", RunReasonAPIError},
-		{"unexpected status 400 Bad Request: invalid tool schema", ""},
-		{"APICallError: statusCode: 429", RunReasonRateLimit},
-		{"Quota exceeded for quota metric per minute; check your plan and billing details. status 429", RunReasonRateLimit},
-		{"401 Unauthorized", RunReasonAuth},
-		{"Rate limit reached for requests", RunReasonRateLimit},
-		{"HTTP 404 Not Found", ""},
-		{"fetch https://example.com/v1/models failed", ""},
-		{"panic: runtime error", ""},
-	} {
-		assert.Equal(t, tt.want, ReasonFromMessage(tt.msg), tt.msg)
-	}
-}
-
 func TestWithRunReasonKeepsExistingTag(t *testing.T) {
 	cancelled := WithRunReason(RunReasonCancelled, errors.New("signal: terminated"))
-	// A reason guessed from the runner's output must not mask runExec's tag.
-	err := WithRunReason(RunReasonBilling, fmt.Errorf("usage limit (codex %w)", cancelled))
+	// A reason of an outer step must not mask the one closest to the cause.
+	err := WithRunReason(RunReasonNotSubmitted, fmt.Errorf("step 2 retry: %w", cancelled))
 	status, reason := RunOutcome(err)
 	assert.Equal(t, RunStatusCancelled, status)
 	assert.Equal(t, RunReasonCancelled, reason)
+}
+
+func TestRunReasonOf(t *testing.T) {
+	tests := []struct {
+		reason agentkit.Reason
+		want   string
+	}{
+		{agentkit.Billing, RunReasonBilling},
+		{agentkit.Quota, RunReasonBilling},
+		{agentkit.Auth, RunReasonAuth},
+		{agentkit.RateLimit, RunReasonRateLimit},
+		{agentkit.Overloaded, RunReasonAPIError},
+		{agentkit.Server, RunReasonAPIError},
+		{agentkit.Cancelled, RunReasonCancelled},
+		{agentkit.Timeout, RunReasonTimeout},
+		{agentkit.ContextOverflow, RunReasonOther},
+		{agentkit.Refusal, RunReasonOther},
+		{agentkit.BadRequest, RunReasonOther},
+		{agentkit.Other, RunReasonOther},
+	}
+	for _, tt := range tests {
+		t.Run(string(tt.reason), func(t *testing.T) {
+			assert.Equal(t, tt.want, RunReasonOf(tt.reason))
+		})
+	}
 }

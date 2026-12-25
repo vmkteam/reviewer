@@ -29,7 +29,7 @@ jobs:
         run: go build -mod=vendor -o /dev/null ./cmd/reviewctl
 
       - name: Test
-        run: go test -v -test.short -test.run="Test[^D][^B]" ./...
+        run: go test -v -test.short -test.skip="^TestDB" ./...
 
       - name: GoReleaser check
         uses: goreleaser/goreleaser-action@v6

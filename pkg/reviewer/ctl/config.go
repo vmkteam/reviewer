@@ -93,7 +93,8 @@ type Config struct {
 	// members' outputs and uploads one fused review. Nil = no fusion (members only).
 	Judge *MemberSpec
 
-	// Timeout bounds each member and the judge run (--timeout / $REVIEW_TIMEOUT).
+	// Timeout bounds each run of a runner — a review, a panel member, the judge
+	// (--timeout / $REVIEW_TIMEOUT).
 	// 0 = no timeout. Members run concurrently, so this caps the slowest one.
 	Timeout time.Duration
 
@@ -166,26 +167,40 @@ func (c *Config) ResolveDefaults() {
 	if c.Model == "" && (c.Runner == "" || c.Runner == runner.RunnerClaude) {
 		c.Model = "opus" //nolint:goconst // Claude model alias
 	}
-	// Direct runner against Anthropic: pin a concrete model and reasoning effort
-	// so cost/quality stay predictable. Without an explicit effort the Anthropic
-	// API silently defaults to "medium" on Opus 5.5 ("high" on older models),
-	// whereas Claude Code uses "xhigh" for agentic coding — match it so the direct
-	// runner isn't weaker out of the box. Other providers get an effort only when
-	// one is set (openai-compat never) and require an explicit --model.
-	if c.Runner == runner.RunnerDirect && c.APIProvider == "anthropic" { //nolint:goconst // provider id; canonical const lives in pkg/reviewer/direct
-		if c.Model == "" {
-			c.Model = "claude-opus-5-5" //nolint:goconst // pinned model id
-		}
-		if c.Effort == "" {
-			c.Effort = "xhigh" //nolint:goconst // reasoning effort level
-		}
+	// Direct runner against Anthropic: pin a concrete model so cost and quality
+	// stay predictable. Other providers require an explicit --model.
+	if c.Runner == runner.RunnerDirect && strings.EqualFold(c.APIProvider, direct.ProviderAnthropic) && c.Model == "" {
+		c.Model = "claude-opus-5-6" //nolint:goconst // pinned model id
 	}
 	// Codex reports no dollar cost, so pin a concrete model: the CLI then uses a
 	// predictable model and the cost is estimated from tokens against the price
 	// table (an empty model leaves cost at 0). Override with --model.
 	if c.Runner == runner.RunnerCodex && c.Model == "" {
-		c.Model = "gpt-6-sol"
+		c.Model = "gpt-6.3-astra"
 	}
+	// A review is worth more thinking than the models do on their own: their
+	// defaults differ and go down with new versions ("medium" on Opus 5.6, "low"
+	// on gpt-6.3-astra).
+	if c.Effort == "" && c.usesEffort() {
+		c.Effort = defaultEffort
+	}
+}
+
+// defaultEffort is the reasoning effort of a review whose profile, flags and
+// environment set none.
+const defaultEffort = "xhigh"
+
+// usesEffort reports whether the runner passes a reasoning effort on: opencode
+// has it as a variant of the model, which the model may not have, and not every
+// provider of the direct runner takes one.
+func (c *Config) usesEffort() bool {
+	switch c.Runner {
+	case runner.RunnerOpenCode:
+		return false
+	case runner.RunnerDirect:
+		return direct.SendsEffort(c.APIProvider, c.APIBaseURL)
+	}
+	return true
 }
 
 // MemberSpec is one panel member. For the --multi local override it is just a
