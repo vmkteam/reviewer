@@ -166,19 +166,10 @@ func (c *Config) ResolveDefaults() {
 	if c.Model == "" && (c.Runner == "" || c.Runner == runner.RunnerClaude) {
 		c.Model = "opus" //nolint:goconst // Claude model alias
 	}
-	// Direct runner against Anthropic: pin a concrete model and reasoning effort
-	// so cost/quality stay predictable. Without an explicit effort the Anthropic
-	// API silently defaults to "medium" on Opus 5.5 ("high" on older models),
-	// whereas Claude Code uses "xhigh" for agentic coding — match it so the direct
-	// runner isn't weaker out of the box. Other providers get an effort only when
-	// one is set (openai-compat never) and require an explicit --model.
-	if c.Runner == runner.RunnerDirect && c.APIProvider == "anthropic" { //nolint:goconst // provider id; canonical const lives in pkg/reviewer/direct
-		if c.Model == "" {
-			c.Model = "claude-opus-5-5" //nolint:goconst // pinned model id
-		}
-		if c.Effort == "" {
-			c.Effort = "xhigh" //nolint:goconst // reasoning effort level
-		}
+	// Direct runner against Anthropic: pin a concrete model so cost and quality
+	// stay predictable. Other providers require an explicit --model.
+	if c.Runner == runner.RunnerDirect && c.APIProvider == direct.ProviderAnthropic && c.Model == "" {
+		c.Model = "claude-opus-5-6" //nolint:goconst // pinned model id
 	}
 	// Codex reports no dollar cost, so pin a concrete model: the CLI then uses a
 	// predictable model and the cost is estimated from tokens against the price
@@ -186,6 +177,24 @@ func (c *Config) ResolveDefaults() {
 	if c.Runner == runner.RunnerCodex && c.Model == "" {
 		c.Model = "gpt-6-sol"
 	}
+	// A review is worth more thinking than the models do on their own: their
+	// defaults differ and go down with new versions ("medium" on Opus 5.6, "low"
+	// on gpt-6.3-astra).
+	if c.Effort == "" && c.usesEffort() {
+		c.Effort = defaultEffort
+	}
+}
+
+// defaultEffort is the reasoning effort of a review whose profile, flags and
+// environment set none.
+const defaultEffort = "xhigh"
+
+// usesEffort reports whether the runner passes a reasoning effort on: opencode
+// has it as a variant of the model, which the model may not have, and an
+// OpenAI-compatible endpoint may reject the field.
+func (c *Config) usesEffort() bool {
+	return c.Runner != runner.RunnerOpenCode &&
+		(c.Runner != runner.RunnerDirect || c.APIProvider != direct.ProviderOpenAICompat)
 }
 
 // MemberSpec is one panel member. For the --multi local override it is just a

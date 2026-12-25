@@ -48,17 +48,19 @@ func TestConfigResolveDefaults(t *testing.T) {
 		wantModel  string
 		wantEffort string
 	}{
-		{"claude empty model defaults to opus", runner.RunnerClaude, "", "", "", "opus", ""},
-		{"empty runner defaults to claude+opus", "", "", "", "", "opus", ""},
-		{"claude with explicit model preserved", runner.RunnerClaude, "", "sonnet", "", "sonnet", ""},
-		{"claude effort preserved, no default", runner.RunnerClaude, "", "", "high", "opus", "high"},
+		{"claude defaults to opus on xhigh", runner.RunnerClaude, "", "", "", "opus", "xhigh"},
+		{"empty runner defaults to claude", "", "", "", "", "opus", "xhigh"},
+		{"claude with explicit model preserved", runner.RunnerClaude, "", "sonnet", "", "sonnet", "xhigh"},
+		{"claude effort preserved", runner.RunnerClaude, "", "", "high", "opus", "high"},
 		{"opencode empty model stays empty", runner.RunnerOpenCode, "", "", "", "", ""},
 		{"opencode explicit model preserved", runner.RunnerOpenCode, "", "anthropic/claude-opus-4", "", "anthropic/claude-opus-4", ""},
-		{"direct+anthropic pins model and xhigh effort", runner.RunnerDirect, "anthropic", "", "", "claude-opus-5-5", "xhigh"},
-		{"direct+anthropic explicit effort preserved", runner.RunnerDirect, "anthropic", "", "max", "claude-opus-5-5", "max"},
-		{"direct+deepseek leaves model/effort untouched", runner.RunnerDirect, "deepseek", "", "", "", ""},
-		{"codex pins a default model", runner.RunnerCodex, "", "", "", "gpt-6-sol", ""},
-		{"codex explicit model preserved", runner.RunnerCodex, "", "gpt-5.5", "", "gpt-5.5", ""},
+		{"direct+anthropic pins a model", runner.RunnerDirect, "anthropic", "", "", "claude-opus-5-6", "xhigh"},
+		{"direct+anthropic explicit model and effort preserved", runner.RunnerDirect, "anthropic", "claude-opus-5-5", "max", "claude-opus-5-5", "max"},
+		{"direct+openai has no default model", runner.RunnerDirect, "openai", "", "", "", "xhigh"},
+		{"direct+deepseek has no default model", runner.RunnerDirect, "deepseek", "", "", "", "xhigh"},
+		{"direct+openai-compat gets no effort", runner.RunnerDirect, "openai-compat", "m", "", "m", ""},
+		{"codex pins a default model", runner.RunnerCodex, "", "", "", "gpt-6-sol", "xhigh"},
+		{"codex explicit model preserved", runner.RunnerCodex, "", "gpt-5.5", "", "gpt-5.5", "xhigh"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
