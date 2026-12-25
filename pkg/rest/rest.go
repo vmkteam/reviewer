@@ -182,9 +182,12 @@ func (h *Handler) ReviewFixMarkdown(c echo.Context) error {
 	return c.Blob(http.StatusOK, "text/markdown; charset=utf-8", []byte(md))
 }
 
-// ProjectInstructionsMarkdown returns a markdown document listing non-archived
-// ignored issues of a project, intended to be consumed by an LLM that synthesizes
-// project-specific review rules.
+// ProjectInstructionsMarkdown returns a markdown document with the project's
+// current instructions and its issues with a team verdict (Valid, False
+// positive, Ignored), intended to be consumed by an LLM that updates
+// project-specific review rules. By default it lists the non-archived accepted
+// risks and the Valid issues since the last archive; ?rebuild=1 lists every
+// verdict of the project, archived included.
 // URL contract: /v1/rpc/project-instructions-<id>.md — .md suffix is required.
 func (h *Handler) ProjectInstructionsMarkdown(c echo.Context) error {
 	param := c.Param("id")
@@ -196,7 +199,8 @@ func (h *Handler) ProjectInstructionsMarkdown(c echo.Context) error {
 		return echo.NewHTTPError(http.StatusBadRequest, "invalid project id")
 	}
 
-	md, err := h.rm.RenderProjectInstructionsMarkdown(c.Request().Context(), h.pm, projectID)
+	rebuild := c.QueryParam("rebuild") == "1"
+	md, err := h.rm.RenderProjectInstructionsMarkdown(c.Request().Context(), h.pm, projectID, rebuild)
 	if err != nil {
 		if errors.Is(err, reviewer.ErrProjectNotFound) {
 			return echo.NewHTTPError(http.StatusNotFound, "project not found")

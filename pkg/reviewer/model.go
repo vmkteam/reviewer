@@ -29,6 +29,12 @@ const (
 	TrafficLightYellow = "yellow"
 	TrafficLightGreen  = "green"
 
+	// Verdict labels of a processed issue (issues.statusId 4, 5, 6) as the
+	// project-instructions export names them.
+	VerdictValid         = "Valid"
+	VerdictFalsePositive = "False positive"
+	VerdictIgnored       = "Ignored"
+
 	// Review roles (reviews.reviewRole): a standalone review, a panel member of
 	// a fusion, or the fusion/synthesis itself. See docs/llm/MultiReview.md.
 	ReviewRoleSingle = "single"
@@ -110,6 +116,25 @@ func NewIssue(in *db.Issue) *Issue {
 		out.Content = ""
 	}
 	return out
+}
+
+// IsValid reports whether the team marked the issue Valid.
+func (i *Issue) IsValid() bool {
+	return i.StatusID == db.StatusValid
+}
+
+// Verdict returns the team's verdict label of the issue, empty while the issue
+// is unprocessed.
+func (i *Issue) Verdict() string {
+	switch i.StatusID {
+	case db.StatusValid:
+		return VerdictValid
+	case db.StatusFalsePositive:
+		return VerdictFalsePositive
+	case db.StatusIgnored:
+		return VerdictIgnored
+	}
+	return ""
 }
 
 type Project struct {
@@ -299,6 +324,9 @@ type IssueSearch struct {
 	IssueType       *string
 	ReviewType      *string
 	ExcludeArchived bool
+	// ValidProcessedAfter keeps only the Valid issues whose verdict was set
+	// after the given moment; issues with other statuses are not affected.
+	ValidProcessedAfter *time.Time
 }
 
 // ToDB converts domain search params to the database layer representation.
@@ -323,6 +351,11 @@ func (s *IssueSearch) ToDB() *db.IssueSearch {
 	if s.ExcludeArchived {
 		t := true
 		search.ArchivedAtIsNull = &t
+	}
+	if s.ValidProcessedAfter != nil {
+		search.With("(?.? <> ? OR ?.? > ?)",
+			pg.Ident("t"), pg.Ident(db.Columns.Issue.StatusID), db.StatusValid,
+			pg.Ident("t"), pg.Ident(db.Columns.Issue.ProcessedAt), *s.ValidProcessedAfter)
 	}
 	return search
 }

@@ -2,6 +2,8 @@ package reviewer
 
 import (
 	"context"
+	"slices"
+	"strconv"
 	"testing"
 	"time"
 
@@ -750,6 +752,10 @@ func TestDBReviewManager_ArchiveProjectAcceptedRisks(t *testing.T) {
 	count, err := rm.ArchiveProjectAcceptedRisks(ctx, pr.ID)
 	require.NoError(t, err)
 	assert.Equal(t, 2, count, "FP and Ignored should be archived; Valid untouched")
+	// Keep the Valid verdict clearly before the archive and the archive clearly
+	// before anything the subtests do, so each subtest can run on its own.
+	backdateArchive(t, dbc, pr.ID)
+	setIssueProcessedAt(t, dbc, validID, time.Now().Add(-time.Hour))
 
 	t.Run("FP and Ignored have ArchivedAt set", func(t *testing.T) {
 		fp, err := rm.IssueByID(ctx, fpID)
@@ -785,12 +791,149 @@ func TestDBReviewManager_ArchiveProjectAcceptedRisks(t *testing.T) {
 		assert.Equal(t, 0, count2, "no rows match archivedAt IS NULL after first archive")
 	})
 
-	t.Run("ListIgnoredIssuesByProject excludes archived", func(t *testing.T) {
-		got, truncated, err := rm.ListIgnoredIssuesByProject(ctx, pr.ID)
+	t.Run("ListVerdictIssuesByProject skips archived risks and older Valid unless rebuilding", func(t *testing.T) {
+		got, truncated, err := rm.ListVerdictIssuesByProject(ctx, pr.ID, false)
 		require.NoError(t, err)
 		assert.False(t, truncated)
-		for _, iss := range got {
-			assert.NotEqual(t, ignoredID, iss.ID, "archived ignored issue must not appear")
+		assert.Empty(t, got, "archived FP/Ignored and the Valid verdict set before the archive must not appear")
+
+		got, truncated, err = rm.ListVerdictIssuesByProject(ctx, pr.ID, true)
+		require.NoError(t, err)
+		assert.False(t, truncated)
+		assert.ElementsMatch(t, []int{fpID, ignoredID, validID}, got.IDs())
+	})
+
+	t.Run("a new verdict on an archived risk clears archivedAt and returns it to the export", func(t *testing.T) {
+		setVerdict(t, rm, ignoredID, db.StatusValid)
+
+		iss, err := rm.IssueByID(ctx, ignoredID)
+		require.NoError(t, err)
+		assert.Nil(t, iss.ArchivedAt)
+
+		got, _, err := rm.ListVerdictIssuesByProject(ctx, pr.ID, false)
+		require.NoError(t, err)
+		assert.Equal(t, []int{ignoredID}, got.IDs())
+	})
+}
+
+// setIssueProcessedAt moves the moment an issue's verdict was set, so "after
+// the last archive" can be asserted without sleeping between fixture steps.
+func setIssueProcessedAt(t *testing.T, dbc db.DB, issueID int, processedAt time.Time) {
+	t.Helper()
+	_, err := dbc.ExecContext(t.Context(), `UPDATE issues SET "processedAt" = ? WHERE "issueId" = ?`, processedAt, issueID)
+	require.NoError(t, err)
+}
+
+// backdateArchive moves the project's archive half an hour into the past, so
+// verdicts set by the test after it stay after it whatever the skew between
+// the Go and the database clocks.
+func backdateArchive(t *testing.T, dbc db.DB, projectID int) {
+	t.Helper()
+	_, err := dbc.ExecContext(t.Context(), `
+		UPDATE issues SET "archivedAt" = "archivedAt" - interval '30 minutes'
+		WHERE "reviewId" IN (SELECT "reviewId" FROM reviews WHERE "projectId" = ?) AND "archivedAt" IS NOT NULL
+	`, projectID)
+	require.NoError(t, err)
+}
+
+func setVerdict(t *testing.T, rm *ReviewManager, issueID, statusID int) {
+	t.Helper()
+	_, err := rm.SetFeedback(t.Context(), issueID, statusID)
+	require.NoError(t, err)
+}
+
+func TestDBReviewManager_ListVerdictIssuesByProject(t *testing.T) {
+	rm, dbc := newTestReviewManager(t)
+	ensureIssueStatuses(t, dbc)
+	pr, prCl := createTestProject(t, dbc)
+	t.Cleanup(prCl)
+	ctx := t.Context()
+
+	old := createTestReview(t, rm, pr)
+	cleanupReview(t, dbc, old)
+	oldIDs := collectIssueIDs(old)
+	fpID, ignoredID, validID := oldIDs[0], oldIDs[1], oldIDs[2]
+	setVerdict(t, rm, fpID, db.StatusFalsePositive)
+	setVerdict(t, rm, ignoredID, db.StatusIgnored)
+	setVerdict(t, rm, validID, db.StatusValid)
+	for _, id := range oldIDs {
+		setIssueProcessedAt(t, dbc, id, time.Now().Add(-time.Hour))
+	}
+
+	// A review nobody processed yet: its issues carry no verdict.
+	pending := createTestReview(t, rm, pr)
+	cleanupReview(t, dbc, pending)
+
+	t.Run("returns Valid, False positive and Ignored, newest first, with the review joined", func(t *testing.T) {
+		got, truncated, err := rm.ListVerdictIssuesByProject(ctx, pr.ID, false)
+		require.NoError(t, err)
+		assert.False(t, truncated)
+		assert.ElementsMatch(t, []int{fpID, ignoredID, validID}, got.IDs())
+		for i := 1; i < len(got); i++ {
+			assert.Greater(t, got[i-1].ID, got[i].ID, "newest first")
 		}
+		for _, iss := range got {
+			require.NotNil(t, iss.Review)
+			assert.Equal(t, old.Title, iss.Review.Title)
+		}
+	})
+
+	archived, err := rm.ArchiveProjectAcceptedRisks(ctx, pr.ID)
+	require.NoError(t, err)
+	require.Equal(t, 2, archived)
+	backdateArchive(t, dbc, pr.ID)
+
+	fresh := createTestReview(t, rm, pr)
+	cleanupReview(t, dbc, fresh)
+	freshIDs := collectIssueIDs(fresh)
+	freshValidID, freshIgnoredID := freshIDs[0], freshIDs[1]
+	setVerdict(t, rm, freshValidID, db.StatusValid)
+	setVerdict(t, rm, freshIgnoredID, db.StatusIgnored)
+	// Verdicts set after the archive on issues reviewed before it: the risk is
+	// not archived and the Valid verdict is newer than the archive, so neither
+	// has been seen by the current instructions.
+	lateFPID, lateValidID := collectIssueIDs(pending)[0], collectIssueIDs(pending)[1]
+	setVerdict(t, rm, lateFPID, db.StatusFalsePositive)
+	setVerdict(t, rm, lateValidID, db.StatusValid)
+
+	t.Run("after an archive only new verdicts remain", func(t *testing.T) {
+		got, truncated, err := rm.ListVerdictIssuesByProject(ctx, pr.ID, false)
+		require.NoError(t, err)
+		assert.False(t, truncated)
+		assert.ElementsMatch(t, []int{freshValidID, freshIgnoredID, lateFPID, lateValidID}, got.IDs())
+	})
+
+	t.Run("rebuild returns archived risks and older Valid too", func(t *testing.T) {
+		got, truncated, err := rm.ListVerdictIssuesByProject(ctx, pr.ID, true)
+		require.NoError(t, err)
+		assert.False(t, truncated)
+		assert.ElementsMatch(t, []int{fpID, ignoredID, validID, freshValidID, freshIgnoredID, lateFPID, lateValidID}, got.IDs())
+	})
+
+	t.Run("cap keeps the newest issues", func(t *testing.T) {
+		bulk := &Review{
+			Review:      db.Review{Title: "Bulk", CreatedAt: time.Now()},
+			ReviewFiles: ReviewFiles{{ReviewFile: db.ReviewFile{ReviewType: ReviewTypeCode, Summary: "s"}}},
+		}
+		for i := range ProjectInstructionsIssueLimit + 1 {
+			bulk.ReviewFiles[0].Issues = append(bulk.ReviewFiles[0].Issues, Issue{db.Issue{
+				Title: "bulk", Severity: SeverityLow, IssueType: "bulk", Description: "d", Content: "c", File: "f.go", Lines: strconv.Itoa(i),
+			}})
+		}
+		bulk, err := rm.CreateReview(ctx, pr, bulk)
+		require.NoError(t, err)
+		cleanupReview(t, dbc, bulk)
+		_, err = dbc.ExecContext(ctx, `UPDATE issues SET "statusId" = ? WHERE "reviewId" = ?`, db.StatusIgnored, bulk.ID)
+		require.NoError(t, err)
+		bulkIDs := collectIssueIDs(bulk)
+
+		got, truncated, err := rm.ListVerdictIssuesByProject(ctx, pr.ID, true)
+		require.NoError(t, err)
+		assert.True(t, truncated)
+		assert.Len(t, got, ProjectInstructionsIssueLimit)
+		ids := got.IDs()
+		assert.Contains(t, ids, slices.Max(bulkIDs), "the newest issue survives the cap")
+		assert.NotContains(t, ids, slices.Min(bulkIDs), "the oldest bulk issue is dropped")
+		assert.NotContains(t, ids, fpID, "older verdicts are dropped before newer ones")
 	})
 }

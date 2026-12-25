@@ -79,7 +79,7 @@
                     v-model="commentTexts[issue.issueId]"
                     type="text"
                     maxlength="255"
-                    placeholder="Comment..."
+                    :placeholder="pendingFalsePositiveId === issue.issueId ? 'Why is it a false positive? (required)' : 'Comment...'"
                     class="w-full min-w-[120px] px-2 py-1 text-xs rounded-md border border-edge bg-surface text-fg placeholder:text-fg-faint focus:outline-none focus:border-accent"
                     @keydown.enter="saveInlineComment(issue)"
                     @keydown.escape="closeInlineComment()"
@@ -90,6 +90,7 @@
                     @click="saveInlineComment(issue)"
                   ><svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg></button>
                 </div>
+                <span v-if="inlineCommentId === issue.issueId && commentErrors[issue.issueId]" class="text-xs text-danger">{{ commentErrors[issue.issueId] }}</span>
               </div>
             </td>
           </tr>
@@ -116,7 +117,7 @@
                 <div class="flex flex-col sm:flex-row gap-2 pt-2 border-t border-edge-light" @click.stop>
                   <PTextarea
                     v-model="commentTexts[issue.issueId]"
-                    placeholder="Add comment..."
+                    :placeholder="pendingFalsePositiveId === issue.issueId ? 'Why is it a false positive? (required)' : 'Add comment...'"
                     maxlength="255"
                   />
                   <div class="flex items-start gap-2">
@@ -254,17 +255,29 @@ function isCommentDirty(issueId: number): boolean {
   return (commentTexts[issueId] ?? '') !== (commentOriginals[issueId] ?? '')
 }
 
-async function saveComment(issue: Issue) {
+// saveComment persists the comment and returns whether it was saved. A false
+// positive waiting for its reason is applied once a non-empty comment lands.
+async function saveComment(issue: Issue): Promise<boolean> {
   const id = issue.issueId
+  const text = commentTexts[id]?.trim() || ''
   commentErrors[id] = ''
+  if (pendingFalsePositiveId.value === id && !text) {
+    commentErrors[id] = 'A reason is required to mark a false positive'
+    return false
+  }
   commentSaving[id] = true
   try {
-    const text = commentTexts[id]?.trim() || ''
     await api.review.setComment({ issueId: id, comment: text || undefined })
     issue.comment = text || undefined
     commentOriginals[id] = commentTexts[id] ?? ''
+    if (pendingFalsePositiveId.value === id) {
+      pendingFalsePositiveId.value = null
+      emit('feedback', issue, StatusFalsePositive)
+    }
+    return true
   } catch (e) {
     commentErrors[id] = e instanceof ApiRpcError ? e.message : 'Failed to save comment'
+    return false
   } finally {
     commentSaving[id] = false
   }
@@ -282,26 +295,43 @@ function initializeComment(id: number) {
 const inlineCommentId = ref<number | null>(null)
 const inlineInput = ref<HTMLInputElement | null>(null)
 
+// A false positive needs a reason: without it the instructions generator cannot
+// tell a reviewer mistake from an accepted risk or a stray click. Marking an
+// issue without a comment as a false positive waits here until a comment is saved.
+const pendingFalsePositiveId = ref<number | null>(null)
+
+function openInlineComment(issue: Issue) {
+  if (!(issue.issueId in commentTexts)) {
+    initializeComment(issue.issueId)
+  }
+  inlineCommentId.value = issue.issueId
+  nextTick(() => inlineInput.value?.focus())
+}
+
 function onFeedback(issue: Issue, statusId: number) {
+  pendingFalsePositiveId.value = null
+  if (statusId === StatusFalsePositive && !issue.comment?.trim()) {
+    pendingFalsePositiveId.value = issue.issueId
+    openInlineComment(issue)
+    return
+  }
   emit('feedback', issue, statusId)
   if (statusId === StatusFalsePositive) {
-    if (!(issue.issueId in commentTexts)) {
-      initializeComment(issue.issueId)
-    }
-    inlineCommentId.value = issue.issueId
-    nextTick(() => inlineInput.value?.focus())
+    openInlineComment(issue)
   } else if (inlineCommentId.value === issue.issueId) {
     inlineCommentId.value = null
   }
 }
 
 async function saveInlineComment(issue: Issue) {
-  await saveComment(issue)
-  inlineCommentId.value = null
+  if (await saveComment(issue)) {
+    inlineCommentId.value = null
+  }
 }
 
 function closeInlineComment() {
   inlineCommentId.value = null
+  pendingFalsePositiveId.value = null
 }
 
 function onToggle(id: number) {

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 	"text/template"
+	"time"
 )
 
 //go:embed fixmd.tmpl
@@ -35,6 +36,7 @@ func markdownTemplateFuncs() template.FuncMap {
 		"trim":     strings.TrimSpace,
 		"field":    func(label, body string) fixField { return fixField{Label: label, Body: body} },
 		"safeBody": SafeUntrustedBody,
+		"date":     func(t time.Time) string { return t.Format(time.DateOnly) },
 	}
 }
 

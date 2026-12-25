@@ -286,3 +286,55 @@ func TestMaskKey(t *testing.T) {
 		MaskKeys(`{"projectKey":"`+key+`","other":"AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE"}`), "every key, the case aside")
 	assert.Equal(t, "short", ShortKey("short"))
 }
+
+func TestDBProjectManager_PromptAcceptedRisks(t *testing.T) {
+	pm, dbc := newTestProjectManager(t)
+	rm := NewReviewManager(dbc)
+	ensureIssueStatuses(t, dbc)
+	ctx := t.Context()
+
+	prompt, clPrompt := test.Prompt(t, dbc, &db.Prompt{
+		Title:    "Risks Prompt",
+		Common:   "Common",
+		Code:     "Code review",
+		StatusID: db.StatusEnabled,
+	})
+	t.Cleanup(clPrompt)
+
+	pr, clPr := test.Project(t, dbc, &db.Project{
+		PromptID: prompt.ID,
+		StatusID: db.StatusEnabled,
+	}, test.WithProjectRelations, test.WithFakeProject)
+	t.Cleanup(clPr)
+
+	rv := createTestReview(t, rm, NewProject(pr))
+	cleanupReview(t, dbc, rv)
+	ids := collectIssueIDs(rv)
+	activeID, freshArchivedID, staleArchivedID := ids[0], ids[1], ids[2]
+
+	_, err := rm.SetFeedback(ctx, activeID, db.StatusFalsePositive)
+	require.NoError(t, err)
+	_, err = rm.SetFeedback(ctx, freshArchivedID, db.StatusIgnored)
+	require.NoError(t, err)
+	_, err = rm.SetFeedback(ctx, staleArchivedID, db.StatusIgnored)
+	require.NoError(t, err)
+	_, err = dbc.ExecContext(ctx, `UPDATE issues SET "archivedAt" = now() - interval '1 day' WHERE "issueId" = ?`, freshArchivedID)
+	require.NoError(t, err)
+	_, err = dbc.ExecContext(ctx, `UPDATE issues SET "archivedAt" = now() - interval '15 days' WHERE "issueId" = ?`, staleArchivedID)
+	require.NoError(t, err)
+
+	result, err := pm.Prompt(ctx, pr.ProjectKey, true)
+	require.NoError(t, err)
+
+	// Active and freshly archived risks stay in the prompt: a MR is reviewed
+	// several times over days and an archived risk must not resurface meanwhile.
+	assert.Contains(t, result, "- Missing error check | main.go | error-handling")
+	assert.Contains(t, result, "- Unused var | main.go | naming")
+	// A risk archived longer ago is already folded into the project instructions.
+	assert.NotContains(t, result, "- SQL injection | db.go | security")
+
+	assert.Contains(t, result, "## Принятые риски")
+	assert.Contains(t, result, "НЕ повторяй их с прежней критичностью")
+	assert.Contains(t, result, "одной строкой в summary раздела")
+	assert.NotContains(t, result, "НЕ создавай повторные замечания")
+}
