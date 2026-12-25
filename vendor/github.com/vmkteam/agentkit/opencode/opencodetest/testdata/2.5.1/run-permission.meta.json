@@ -1,0 +1,15 @@
+{
+	"version": "2.5.1",
+	"args": [
+		"run",
+		"--format",
+		"json",
+		"--standalone",
+		"--auto",
+		"--agent",
+		"build",
+		"--model",
+		"agentkit/fake-1"
+	],
+	"exit": 0
+}

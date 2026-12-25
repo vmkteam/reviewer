@@ -1,0 +1,15 @@
+{
+	"version": "2.1.358",
+	"args": [
+		"-p",
+		"--output-format=stream-json",
+		"--verbose",
+		"--model=claude-nonexistent-9",
+		"--permission-mode=bypassPermissions",
+		"--setting-sources=",
+		"--settings={\"attribution\":{\"commit\":\"\",\"pr\":\"\"},\"includeCoAuthoredBy\":false}",
+		"--strict-mcp-config"
+	],
+	"exit": 1,
+	"stderr": "[claude-code:unrecognized_model] {\"model\":\"claude-nonexistent-9\",\"query_source\":\"sdk\"}"
+}

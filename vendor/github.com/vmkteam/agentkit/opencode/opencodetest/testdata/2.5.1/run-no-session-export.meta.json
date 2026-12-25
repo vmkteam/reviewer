@@ -1,0 +1,12 @@
+{
+	"version": "2.5.1",
+	"args": [
+		"session",
+		"export",
+		"--sanitize",
+		"--standalone",
+		"ses_00000000000000000000000000"
+	],
+	"exit": 1,
+	"stderr": "Session not found: ses_00000000000000000000000000"
+}

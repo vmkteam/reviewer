@@ -92,7 +92,7 @@ func appendNotice(results []ToolResult, notice string) {
 	last.Content = strings.TrimSpace(last.Content + "\n\n" + notice)
 }
 
-// Result is the outcome of a direct run, mapped to ClaudeResult by the ctl adapter.
+// Result is the outcome of a direct run, mapped onto runner.Result by the direct runner.
 type Result struct {
 	Usage         Usage
 	Rounds        int
@@ -115,7 +115,8 @@ func Run(ctx context.Context, p LLMProvider, reg *Registry, system, userPrompt s
 	msgs := []Message{{Role: RoleUser, Text: userPrompt}}
 	var (
 		total           Usage
-		apiMs           int // cumulative provider Complete time (vs total wall-clock)
+		cost            float64 // USD, priced round by round: a long prompt may cost more
+		apiMs           int     // cumulative provider Complete time (vs total wall-clock)
 		nudged          bool
 		truncatedRounds int // consecutive rounds cut by the output-token cap
 		deniedRounds    int // consecutive grace rounds whose every call was refused
@@ -129,7 +130,7 @@ func Run(ctx context.Context, p LLMProvider, reg *Registry, system, userPrompt s
 
 	// finish builds the result and records it in the transcript.
 	finish := func(rounds int, stop string, submitted bool) *Result {
-		r := makeResult(total, rounds, stop, submitted, p)
+		r := makeResult(total, cost, rounds, stop, submitted, p)
 		r.DurationAPIMs = apiMs
 		opts.OnEvent.emit(Event{Kind: "result", Rounds: r.Rounds, Usage: &r.Usage, StopReason: r.StopReason, CostUsd: r.CostUsd, Submitted: r.Submitted, Model: r.Model})
 		return r
@@ -149,6 +150,7 @@ func Run(ctx context.Context, p LLMProvider, reg *Registry, system, userPrompt s
 			return finish(round, "error", reg.Submitted()), reviewer.WithRunReason(providerReason(err), fmt.Errorf("round %d: %w", round, err))
 		}
 		total = sumUsage(total, resp.Usage)
+		cost += p.Pricing().RequestCost(resp.Usage.ToAgentkit())
 		emitRound(opts.OnEvent, round, resp, roundMs)
 		msgs = append(msgs, Message{Role: RoleAssistant, Text: resp.Text, ToolCalls: resp.ToolCalls, Raw: resp.Raw})
 
@@ -284,14 +286,14 @@ func emitRound(s Sink, round int, resp Response, durationMs int) {
 	s.emit(Event{Round: round, Kind: "round", Usage: &u, StopReason: resp.StopReason, DurationMs: durationMs})
 }
 
-func makeResult(total Usage, rounds int, stop string, submitted bool, p LLMProvider) *Result {
+func makeResult(total Usage, cost float64, rounds int, stop string, submitted bool, p LLMProvider) *Result {
 	return &Result{
 		Usage:      total,
 		Rounds:     rounds,
 		StopReason: stop,
 		Submitted:  submitted,
 		Model:      p.Model(),
-		CostUsd:    p.Pricing().Cost(total),
+		CostUsd:    cost,
 	}
 }
 

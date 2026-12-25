@@ -34,7 +34,7 @@ type fakeRunner struct {
 	err  error
 }
 
-func (f *fakeRunner) Run(context.Context, string) (*runner.ClaudeResult, error) {
+func (f *fakeRunner) Run(context.Context, string) (*runner.Result, error) {
 	if f.err != nil {
 		return nil, f.err
 	}
@@ -45,7 +45,7 @@ func (f *fakeRunner) Run(context.Context, string) (*runner.ClaudeResult, error) 
 			return nil, err
 		}
 	}
-	return &runner.ClaudeResult{}, nil
+	return &runner.Result{}, nil
 }
 func (f *fakeRunner) Name() string      { return f.name }
 func (f *fakeRunner) SetSession(string) {}
@@ -174,15 +174,15 @@ type judgeRunner struct {
 	runs int
 }
 
-func (j *judgeRunner) Run(context.Context, string) (*runner.ClaudeResult, error) {
+func (j *judgeRunner) Run(context.Context, string) (*runner.Result, error) {
 	j.runs++
 	if j.runs == 1 {
-		return &runner.ClaudeResult{}, nil
+		return &runner.Result{}, nil
 	}
 	err := editReviewJSON(j.dir, func(d *rest.ReviewDraft) {
 		d.Issues = append(d.Issues, rest.ReviewDraftIssue{LocalID: "F1", Severity: "low", Title: "fused", FileType: "code"})
 	})
-	return &runner.ClaudeResult{}, err
+	return &runner.Result{}, err
 }
 func (j *judgeRunner) Name() string      { return runner.RunnerClaude }
 func (j *judgeRunner) SetSession(string) {}

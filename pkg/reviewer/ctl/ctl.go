@@ -51,7 +51,7 @@ func WithRunnerFactory(f RunnerFactory) Option {
 // debug bundle cover the whole run: a Step 2 retry, a retried judge.
 type spendTracker struct {
 	runner.ReviewRunner
-	results []*runner.ClaudeResult
+	results []*runner.Result
 }
 
 // trackSpend wraps rr; a nil runner stays nil.
@@ -63,9 +63,11 @@ func trackSpend(rr runner.ReviewRunner) *spendTracker {
 }
 
 // Run implements runner.ReviewRunner.
-func (t *spendTracker) Run(ctx context.Context, prompt string) (*runner.ClaudeResult, error) {
+func (t *spendTracker) Run(ctx context.Context, prompt string) (*runner.Result, error) {
 	res, err := t.ReviewRunner.Run(ctx, prompt)
 	if res != nil {
+		status, _ := reviewer.RunOutcome(err)
+		res.Failed = status == reviewer.RunStatusFailed
 		t.results = append(t.results, res)
 	}
 	return res, err
@@ -78,7 +80,7 @@ func (t *spendTracker) total() float64 {
 	}
 	var usd float64
 	for _, r := range t.results {
-		usd += r.TotalCostUSD
+		usd += r.Cost.USD
 	}
 	return usd
 }
@@ -95,7 +97,7 @@ func (t *spendTracker) usage(model string) (db.ReviewModelInfo, int) {
 		} else {
 			mi.Add(r.ToModelInfo(model))
 		}
-		dur += r.DurationMs
+		dur += int(r.Duration.Milliseconds())
 	}
 	return mi, dur
 }

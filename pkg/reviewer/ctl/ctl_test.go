@@ -15,6 +15,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"reviewsrv/pkg/rest"
 	"reviewsrv/pkg/reviewer"
@@ -22,28 +23,33 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/vmkteam/agentkit"
 )
 
-// testClaudeRunner returns a fixed ClaudeResult from testdata. The optional
+// testClaudeRunner returns the result of a Claude review run. The optional
 // beforeRun hook lets a test simulate side effects (e.g. Claude overwriting
 // the skeleton with a broken review.json) before the result is returned.
 type testClaudeRunner struct {
-	fixturePath string
-	beforeRun   func() error
-	sessionID   string // captured from SetSession
+	beforeRun func() error
+	sessionID string // captured from SetSession
 }
 
-func (r *testClaudeRunner) Run(_ context.Context, _ string) (*runner.ClaudeResult, error) {
+func (r *testClaudeRunner) Run(_ context.Context, _ string) (*runner.Result, error) {
 	if r.beforeRun != nil {
 		if err := r.beforeRun(); err != nil {
 			return nil, err
 		}
 	}
-	data, err := os.ReadFile(r.fixturePath)
-	if err != nil {
-		return nil, err
-	}
-	return runner.ParseClaudeResult(data)
+	return &runner.Result{Result: agentkit.Result{
+		Harness: agentkit.Claude,
+		Session: "34ee826b-a176-42dc-abd0-2a4ea59f47be",
+		Model:   "claude-opus-4-6",
+		Text:    "Review completed.",
+		Turns:   15,
+		Usage:   agentkit.Usage{Input: 2680, CachedInput: 1879403, CacheWrite: 154964, Output: 6636},
+		Cost:    agentkit.Cost{USD: 2.0875265, Source: agentkit.Reported},
+		Stop:    "end_turn",
+	}}, nil
 }
 
 func (r *testClaudeRunner) Name() string                { return runner.RunnerClaude }
@@ -152,7 +158,7 @@ func TestController_Review(t *testing.T) {
 		TargetBranch: "master",
 	}
 
-	runner := &testClaudeRunner{fixturePath: "testdata/claude_result.json", beforeRun: func() error {
+	runner := &testClaudeRunner{beforeRun: func() error {
 		return editReviewJSON(tmpDir, func(d *rest.ReviewDraft) {
 			for i := range d.Files {
 				d.Files[i].Summary = "reviewed"
@@ -246,7 +252,7 @@ func TestController_Review_PartialUploadNamesTheReview(t *testing.T) {
 	})
 	dir := setupTestDir(t)
 	cfg := &Config{Key: "test-key", URL: srv.URL, Model: "opus", Dir: dir, Runner: runner.RunnerClaude}
-	rr := &testClaudeRunner{fixturePath: "testdata/claude_result.json", beforeRun: func() error {
+	rr := &testClaudeRunner{beforeRun: func() error {
 		if err := os.WriteFile(filepath.Join(dir, "R1.architecture.md"), []byte("# Architecture"), 0o644); err != nil {
 			return err
 		}
@@ -267,7 +273,7 @@ func TestController_Review_FailsOnUnfilledReview(t *testing.T) {
 	srv, dc := newDebugCaptureServer(t, nil)
 	cfg := &Config{Key: "test-key", URL: srv.URL, Model: "opus", Dir: t.TempDir(), Runner: runner.RunnerClaude}
 	// The runner never touches review.json, neither on the run nor on the Step 2 retry.
-	rr := &testClaudeRunner{fixturePath: "testdata/claude_result.json"}
+	rr := &testClaudeRunner{}
 
 	err := NewController(cfg, rr, slog.Default()).Review(context.Background())
 	require.ErrorContains(t, err, "empty review")
@@ -291,7 +297,7 @@ func TestController_Review_KeepsStep2RetryFailureReason(t *testing.T) {
 			cfg := &Config{Key: "test-key", URL: srv.URL, Model: "opus", Dir: t.TempDir(), Runner: runner.RunnerClaude}
 			// The run leaves review.json untouched; the Step 2 retry fails.
 			var runs int
-			rr := &testClaudeRunner{fixturePath: "testdata/claude_result.json", beforeRun: func() error {
+			rr := &testClaudeRunner{beforeRun: func() error {
 				runs++
 				if runs == 2 {
 					return tt.err
@@ -319,7 +325,6 @@ func TestController_Review_UploadsDebugBundleOnValidationFailure(t *testing.T) {
 	cfg := &Config{Key: "test-key", URL: srv.URL, Model: "opus", Dir: tmpDir, Runner: runner.RunnerClaude}
 	corrupted := []byte(`{"review":{"title":"x"},"files":[{"reviewType":"","summary":"s"}],"issues":[]}`)
 	runner := &testClaudeRunner{
-		fixturePath: "testdata/claude_result.json",
 		beforeRun: func() error {
 			return os.WriteFile(filepath.Join(tmpDir, "review.json"), corrupted, 0o644)
 		},
@@ -341,8 +346,8 @@ type failingRunner struct {
 	err  error
 }
 
-func (r failingRunner) Run(context.Context, string) (*runner.ClaudeResult, error) {
-	return &runner.ClaudeResult{TotalCostUSD: r.cost, IsError: true}, r.err
+func (r failingRunner) Run(context.Context, string) (*runner.Result, error) {
+	return &runner.Result{Result: agentkit.Result{Cost: agentkit.Cost{USD: r.cost}}, Failed: true}, r.err
 }
 func (r failingRunner) Name() string      { return r.name }
 func (r failingRunner) SetSession(string) {}
@@ -516,9 +521,9 @@ func TestApplyRunResultRecordsEveryRun(t *testing.T) {
 	cfg := &Config{Dir: t.TempDir(), Model: "m"}
 	draft := &rest.ReviewDraft{}
 	// A judge attempt that came back empty, then the one that delivered.
-	rr := &spendTracker{ReviewRunner: failingRunner{name: runner.RunnerCodex}, results: []*runner.ClaudeResult{
-		{TotalCostUSD: 0.5, DurationMs: 5},
-		{TotalCostUSD: 1, DurationMs: 10},
+	rr := &spendTracker{ReviewRunner: failingRunner{name: runner.RunnerCodex}, results: []*runner.Result{
+		{Result: agentkit.Result{Cost: agentkit.Cost{USD: 0.5}, Duration: 5 * time.Millisecond}},
+		{Result: agentkit.Result{Cost: agentkit.Cost{USD: 1}, Duration: 10 * time.Millisecond}},
 	}}
 
 	c.applyRunResult(t.Context(), draft, cfg, rr)

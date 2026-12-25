@@ -1,0 +1,4 @@
+{"type":"thread.started","thread_id":"01a2a888-f304-7eb1-b4c8-c91d43f1d80e"}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"4\nZEBRA-41","phase":"final_answer"}}
+{"type":"turn.completed","usage":{"input_tokens":11213,"cached_input_tokens":9600,"cache_write_input_tokens":0,"output_tokens":11,"reasoning_output_tokens":0}}

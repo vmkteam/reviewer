@@ -1,0 +1,11 @@
+{
+	"version": "2.5.1",
+	"args": [
+		"session",
+		"export",
+		"--sanitize",
+		"--standalone",
+		"ses_d6674d204ffeyLVv3RpskIXUks"
+	],
+	"exit": 0
+}

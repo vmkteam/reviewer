@@ -1,0 +1,5 @@
+{"type":"thread.started","thread_id":"01a2a888-23ab-7ff1-9495-8211fc13f0cb"}
+{"type":"item.completed","item":{"id":"item_0","type":"error","message":"Model metadata for `gpt-nonexistent-9` not found. Defaulting to fallback metadata; this can degrade performance and cause issues.","severity":"warning"}}
+{"type":"turn.started"}
+{"type":"error","message":"The 'gpt-nonexistent-9' model is not supported when using Codex with a ChatGPT account."}
+{"type":"turn.failed","error":{"message":"The 'gpt-nonexistent-9' model is not supported when using Codex with a ChatGPT account."}}

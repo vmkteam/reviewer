@@ -1,0 +1,10 @@
+{"type":"thread.started","thread_id":"01a2a888-cf81-7581-abbd-9c24ad1ae95f"}
+{"type":"turn.started"}
+{"type":"item.started","item":{"id":"item_0","type":"tool_call","tool":"exec"}}
+{"type":"item.completed","item":{"id":"item_0","type":"tool_call","tool":"exec"}}
+{"type":"item.started","item":{"id":"item_1","type":"tool_call","tool":"exec"}}
+{"type":"item.started","item":{"id":"item_2","type":"mcp_tool_call","server":"agentkit","tool":"secret_word","arguments":{},"result":null,"error":null,"status":"in_progress"}}
+{"type":"item.completed","item":{"id":"item_2","type":"mcp_tool_call","server":"agentkit","tool":"secret_word","arguments":{},"result":{"content":[{"type":"text","text":"kumquat-20ad463b"}],"structured_content":null},"error":null,"status":"completed"}}
+{"type":"item.completed","item":{"id":"item_1","type":"tool_call","tool":"exec"}}
+{"type":"item.completed","item":{"id":"item_3","type":"agent_message","text":"kumquat-20ad463b","phase":"final_answer"}}
+{"type":"turn.completed","usage":{"input_tokens":33946,"cached_input_tokens":32138,"cache_write_input_tokens":0,"output_tokens":67,"reasoning_output_tokens":0}}

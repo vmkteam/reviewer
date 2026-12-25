@@ -1,0 +1,13 @@
+{
+	"version": "2.5.1",
+	"args": [
+		"run",
+		"--format",
+		"json",
+		"--standalone",
+		"--auto",
+		"--model",
+		"deepseek/deepseek-flash"
+	],
+	"exit": 1
+}

@@ -1,0 +1,17 @@
+{
+	"version": "2.1.358",
+	"args": [
+		"-p",
+		"--output-format=stream-json",
+		"--verbose",
+		"--model=claude-haiku-5-5",
+		"--restricted",
+		"--permission-mode=dontAsk",
+		"--tools=Read,Glob,Grep,Agent,Skill,ToolSearch",
+		"--disallowedTools=Edit,Write,NotebookEdit,Bash,PowerShell",
+		"--setting-sources=",
+		"--settings={\"attribution\":{\"commit\":\"\",\"pr\":\"\"},\"includeCoAuthoredBy\":false}",
+		"--strict-mcp-config"
+	],
+	"exit": 0
+}

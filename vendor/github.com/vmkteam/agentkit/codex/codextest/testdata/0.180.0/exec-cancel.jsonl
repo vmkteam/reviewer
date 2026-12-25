@@ -1,0 +1,6 @@
+{"type":"thread.started","thread_id":"01a2a889-1b1d-7d92-8eeb-49d8be5d55da"}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"Running the ping command in the foreground and waiting for it to finish.","phase":"commentary"}}
+{"type":"item.started","item":{"id":"item_1","type":"tool_call","tool":"exec"}}
+{"type":"item.started","item":{"id":"item_2","type":"command_execution","command":"/bin/zsh -lc 'ping -c 31 127.0.0.1'","aggregated_output":"","exit_code":null,"status":"in_progress"}}
+{"type":"item.completed","item":{"id":"item_1","type":"tool_call","tool":"exec"}}

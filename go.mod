@@ -20,6 +20,7 @@ require (
 	github.com/sashabaranov/go-openai v1.42.1
 	github.com/spf13/cobra v1.10.2
 	github.com/stretchr/testify v1.11.1
+	github.com/vmkteam/agentkit v0.1.1
 	github.com/vmkteam/appkit v0.1.2
 	github.com/vmkteam/embedlog v0.1.3
 	github.com/vmkteam/pgmigrator v0.4.0

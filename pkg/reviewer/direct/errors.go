@@ -8,16 +8,21 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"strconv"
 
 	"reviewsrv/pkg/reviewer"
 
 	"github.com/anthropics/anthropic-sdk-go"
 	openai "github.com/sashabaranov/go-openai"
+	"github.com/vmkteam/agentkit"
 )
 
-// providerReason maps a failed LLMProvider.Complete (after the provider's own
-// retries) to a reviewer.RunReason*.
-func providerReason(err error) string {
+// providerFailure classifies a failed LLMProvider.Complete — after the
+// provider's own retries — with agentkit, which knows the error kinds of the
+// Anthropic and OpenAI APIs: the kind of the error body, its HTTP status, its
+// text. No answer at all — a reset stream, EOF, a refused connection that
+// outlived the retries — is a failure of the server.
+func providerFailure(err error) *agentkit.Failure {
 	var (
 		ae     *anthropic.Error
 		apiErr *openai.APIError
@@ -26,59 +31,30 @@ func providerReason(err error) string {
 	)
 	switch {
 	case errors.As(err, &ae):
-		return anthropicReason(ae)
+		// Errors inside the SSE stream carry the stream's 200: the kind decides.
+		return agentkit.NewFailure("", string(ae.Type()), ae.StatusCode, ae.RawJSON())
 	case errors.As(err, &apiErr):
-		return openaiReason(apiErr)
+		code, _ := apiErr.Code.(string)
+		if _, notNum := strconv.Atoi(code); notNum == nil {
+			code = "" // a gateway repeats the status there: the type says more
+		}
+		return agentkit.NewFailure("", cmp.Or(code, apiErr.Type), apiErr.HTTPStatusCode, apiErr.Message)
 	case errors.As(err, &reqErr):
-		// An error body go-openai could not decode (a proxy's HTML page).
-		return reviewer.ReasonForHTTPStatus(reqErr.HTTPStatusCode)
+		// An error body go-openai could not decode (a proxy's HTML page): the
+		// status is all there is.
+		return agentkit.NewFailure("", "", reqErr.HTTPStatusCode, "")
 	case errors.As(err, &rf):
-		return rf.reason()
+		if rf.code == "" {
+			return &agentkit.Failure{Reason: agentkit.Server, Message: rf.Error()}
+		}
+		return agentkit.NewFailure("", rf.code, 0, rf.message)
 	}
-	// No API answer: a transport failure (reset stream, EOF, refused
-	// connection) that outlived the retries.
-	return reviewer.RunReasonAPIError
+	return &agentkit.Failure{Reason: agentkit.Server, Message: err.Error()}
 }
 
-// anthropicReason classifies an Anthropic API error by its body type, falling
-// back to the HTTP status. Errors inside the SSE stream carry the stream's 200.
-func anthropicReason(e *anthropic.Error) string {
-	if reviewer.IsBillingMessage(e.RawJSON()) {
-		return reviewer.RunReasonBilling
-	}
-	switch e.Type() {
-	case anthropic.ErrorTypeBillingError:
-		return reviewer.RunReasonBilling
-	case anthropic.ErrorTypeAuthenticationError, anthropic.ErrorTypePermissionError:
-		return reviewer.RunReasonAuth
-	case anthropic.ErrorTypeRateLimitError:
-		return reviewer.RunReasonRateLimit
-	case anthropic.ErrorTypeOverloadedError, anthropic.ErrorTypeAPIError, anthropic.ErrorTypeTimeoutError:
-		return reviewer.RunReasonAPIError
-	case anthropic.ErrorTypeInvalidRequestError, anthropic.ErrorTypeNotFoundError:
-	}
-	return reviewer.ReasonForHTTPStatus(e.StatusCode)
-}
-
-// openaiReason classifies an OpenAI-protocol API error (OpenAI, DeepSeek, ...)
-// by its code or type, falling back to the HTTP status.
-func openaiReason(e *openai.APIError) string {
-	code, _ := e.Code.(string)
-	return cmp.Or(openaiCodeReason(code), openaiCodeReason(e.Type), reviewer.ReasonForHTTPStatus(e.HTTPStatusCode))
-}
-
-// openaiCodeReason maps an OpenAI error code (or type) to a reviewer.RunReason*,
-// or "" when it names no known cause.
-func openaiCodeReason(code string) string {
-	switch code {
-	case "insufficient_quota":
-		return reviewer.RunReasonBilling
-	case "rate_limit_exceeded":
-		return reviewer.RunReasonRateLimit
-	case "server_error":
-		return reviewer.RunReasonAPIError
-	}
-	return ""
+// providerReason is the RunReason of a failed LLMProvider.Complete.
+func providerReason(err error) string {
+	return reviewer.RunReasonOf(providerFailure(err).Reason)
 }
 
 // responseFailedError is a Responses API reply that came back with status
@@ -102,15 +78,6 @@ func (e *responseFailedError) Error() string {
 	return fmt.Sprintf("response %s failed: %s: %s", e.id, e.code, e.message)
 }
 
-// reason maps the failure code to a reviewer.RunReason*; a failure without a
-// code is taken for a server error.
-func (e *responseFailedError) reason() string {
-	if e.code == "" {
-		return reviewer.RunReasonAPIError
-	}
-	return cmp.Or(openaiCodeReason(e.code), reviewer.RunReasonOther)
-}
-
 // isOpenAITransient reports whether an OpenAI-protocol call is worth retrying:
 // a rate limit or server-side error — by HTTP status or inside a failed
 // Responses reply — or a transport failure with no answer (go-openai returns it
@@ -125,7 +92,7 @@ func isOpenAITransient(err error) bool {
 		rf     *responseFailedError
 	)
 	if errors.As(err, &apiErr) || errors.As(err, &reqErr) || errors.As(err, &rf) {
-		return isTransientReason(providerReason(err))
+		return providerFailure(err).IsTransient()
 	}
 	return isTransportError(err)
 }
@@ -141,11 +108,6 @@ func isTransportError(err error) bool {
 		errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, io.EOF)
 }
 
-// isTransientReason reports whether a failure of that reason may pass on retry.
-func isTransientReason(reason string) bool {
-	return reason == reviewer.RunReasonRateLimit || reason == reviewer.RunReasonAPIError
-}
-
 // isAnthropicTransient reports whether a failed Messages call is worth
 // retrying: anything but a definitive rejection (billing, auth, a bad request).
 // It covers what the SDK would retry on request open (408/409/429/5xx), an
@@ -159,7 +121,9 @@ func isAnthropicTransient(err error) bool {
 	switch ae.Type() {
 	case anthropic.ErrorTypeRateLimitError, anthropic.ErrorTypeOverloadedError,
 		anthropic.ErrorTypeAPIError, anthropic.ErrorTypeTimeoutError:
-		return !reviewer.IsBillingMessage(ae.RawJSON())
+		// A used-up balance may come as any of them: a retry would not help.
+		reason := providerFailure(err).Reason
+		return reason != agentkit.Billing && reason != agentkit.Quota
 	case anthropic.ErrorTypeInvalidRequestError, anthropic.ErrorTypeAuthenticationError, anthropic.ErrorTypePermissionError,
 		anthropic.ErrorTypeNotFoundError, anthropic.ErrorTypeBillingError:
 		return false

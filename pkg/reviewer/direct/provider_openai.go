@@ -7,6 +7,7 @@ import (
 	"errors"
 
 	openai "github.com/sashabaranov/go-openai"
+	"github.com/vmkteam/agentkit"
 )
 
 // defaultMaxTokens caps each response so a long review answer is not silently
@@ -19,7 +20,7 @@ type OpenAIConfig struct {
 	APIKey      string
 	BaseURL     string // e.g. https://api.deepseek.com/v1
 	Model       string
-	Pricing     Pricing
+	Pricing     agentkit.Price
 	Temperature float32
 	MaxTokens   int // per-response output cap; 0 -> defaultMaxTokens
 	// PassEffort sends Request.Effort as reasoning_effort. Only for backends
@@ -31,7 +32,7 @@ type OpenAIConfig struct {
 type openaiProvider struct {
 	client      *openai.Client
 	model       string
-	pricing     Pricing
+	pricing     agentkit.Price
 	temperature float32
 	maxTokens   int
 	passEffort  bool
@@ -70,8 +71,8 @@ func newOpenAIClient(cfg OpenAIConfig) (*openai.Client, error) {
 	return openai.NewClientWithConfig(conf), nil
 }
 
-func (p *openaiProvider) Model() string    { return p.model }
-func (p *openaiProvider) Pricing() Pricing { return p.pricing }
+func (p *openaiProvider) Model() string           { return p.model }
+func (p *openaiProvider) Pricing() agentkit.Price { return p.pricing }
 
 func (p *openaiProvider) Complete(ctx context.Context, req Request) (Response, error) {
 	creq := openai.ChatCompletionRequest{

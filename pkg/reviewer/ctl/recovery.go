@@ -32,10 +32,10 @@ func isReviewJSONUnfilled(draft *rest.ReviewDraft) bool {
 // records both passes on the recovered draft, and returns it. A retry that
 // could not fill review.json fails the run as not submitted — unless the retry
 // run failed for a reason of its own (cancelled, timeout, billing).
-func (c *Controller) runStep2Recovery(ctx context.Context, draft *rest.ReviewDraft, first *runner.ClaudeResult) (*rest.ReviewDraft, error) {
-	c.log.WarnContext(ctx, "review.json appears unfilled — attempting Step 2 retry with session continuation", "files", len(draft.Files), "issues", len(draft.Issues), "sessionId", first.SessionID)
+func (c *Controller) runStep2Recovery(ctx context.Context, draft *rest.ReviewDraft, first *runner.Result) (*rest.ReviewDraft, error) {
+	c.log.WarnContext(ctx, "review.json appears unfilled — attempting Step 2 retry with session continuation", "files", len(draft.Files), "issues", len(draft.Issues), "sessionId", first.Session)
 
-	d2, err := c.retryStep2(ctx, first.SessionID)
+	d2, err := c.retryStep2(ctx, first.Session)
 	if err != nil {
 		return nil, reviewer.WithRunReason(reviewer.RunReasonNotSubmitted, err)
 	}

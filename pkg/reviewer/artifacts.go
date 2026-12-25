@@ -8,10 +8,19 @@ package reviewer
 // model as part of the codebase — review.html even anchors it on the PREVIOUS
 // review's findings.
 
+// The session logs runners write into the working tree: the stream of the
+// harness, or the transcript of the direct loop.
+const (
+	ClaudeSessionLog   = "claude-output.json"
+	CodexSessionLog    = "codex-output.jsonl"
+	OpencodeSessionLog = "opencode-output.jsonl"
+	DirectSessionLog   = "direct-output.jsonl"
+)
+
 // ReviewArtifactFiles are the fixed-name files reviewctl and its runners write
 // into the working tree during a run: the review.json draft and the runner
 // session logs.
-var ReviewArtifactFiles = []string{"review.json", "claude-output.json", "opencode-output.jsonl", "direct-output.jsonl"}
+var ReviewArtifactFiles = []string{"review.json", ClaudeSessionLog, CodexSessionLog, OpencodeSessionLog, DirectSessionLog}
 
 // ReviewArtifactHTML is rendered from the draft after upload. It is cleaned
 // before a run and hidden from review tools like the files above, but

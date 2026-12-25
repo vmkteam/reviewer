@@ -16,10 +16,10 @@ GitLab CI Job / Local
   └── reviewctl review
         ├── 1. POST /v1/reviewctl/rpc/  ReviewConfig + Prompt → профиль раннера, текст промпта
         ├── 2. runner (claude / opencode / codex / direct) по профилю раннера
-        │       → ClaudeResult (cost, usage, result)
+        │       → runner.Result (cost, usage, models)
         │       → files: review.json, R1.md, R2.md, R3.md, R4.md, R5.md
         ├── 3. Parse review.json → ReviewDraft
-        │       Merge ClaudeResult cost → ReviewDraft.ModelInfo
+        │       Merge runner.Result cost → ReviewDraft.ModelInfo
         ├── 4. POST /v1/reviewctl/upload/{projectKey}/    → reviewId
         │       POST /v1/reviewctl/upload/{projectKey}/{reviewId}/{type}/  × N files
         ├── 5. GitLab MR comments:
@@ -74,29 +74,26 @@ reviewctl version   — версия бинарника
 
 ---
 
-## Claude Code subprocess
+## CLI-раннеры (Claude Code, Codex, opencode)
 
-```bash
-claude --print \
-  --output-format stream-json --verbose \
-  --permission-mode bypassPermissions \
-  --setting-sources user --strict-mcp-config \
-  --model $MODEL [--effort $EFFORT] \
-  -p -            # промпт на stdin
-```
+Три CLI-харнесса запускает один `runner.CLIRunner` через [agentkit](https://github.com/vmkteam/agentkit) (`agentkit.Run`): аргументы, разбор потока, группа процессов, стоимость и классификация отказов — там; здесь — ключи, окружение CI, журнал сессии, причины прогона. План перехода — [Agentkit.md](Agentkit.md).
 
-- `stream-json --verbose` — поток NDJSON-событий: раннер логирует вызовы инструментов по ходу, итоговый `result` тот же, что у `--output-format json`.
-- `--setting-sources user --strict-mcp-config` и env `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1` — проверяемый checkout недоверенный: его `.claude/settings.json` (хуки), `.mcp.json` и автопамять разработчика не загружаются.
+- Права — `Write` (Claude Code — `bypassPermissions`, opencode — `--auto`); Codex — песочница из `--codex-sandbox`: `workspace-write` → `Write`, `danger-full-access` → `Full` (в контейнере, где bubblewrap не стартует), `read-only` → `ReadOnly`. `--allow-dangerous-permissions=false` — opencode без `--auto`: то, о чём спрашивает его конфиг прав, отклоняется.
+- Проверяемый checkout недоверенный: Claude Code и opencode идут с `Isolated` agentkit — без настроек, `CLAUDE.md`, хуков, MCP, автопамяти и плагинов проекта и машины. У Claude Code это и `~/.claude/settings.json` пользователя: его `apiKeyHelper`, блок `env` (базовый URL, Bedrock, Vertex) и `model` не действуют — ключ и переключатели задаются переменными окружения. Codex — без изоляции, как раньше: его `config.toml` оператора и `AGENTS.md` проекта читаются; конфиг проекта в недоверенном каталоге Codex не читает сам. `OPENCODE_CONFIG_CONTENT` оператора — база конфига opencode (провайдеры); не JSON-объект — отказ до запуска.
+- opencode — ещё и защита, не зависящая от версии: checkout с `.opencode/` или `opencode.json(c)` до корня git — отказ до запуска, как раньше (изоляция agentkit держится на переменных, которые opencode уже переименовывал); выпуск старше поддержанного agentkit (`agentkit.Check` → `Outdated`) — отказ. Версия каждого харнесса проверяется один раз на раннер: `Untested` — в лог.
+- Ключ профиля — в `ANTHROPIC_API_KEY` (Claude Code) или `CODEX_API_KEY` (Codex: `codex exec` не читает `OPENAI_API_KEY` — раньше ключ профиля до Codex не доходил), если в окружении его нет.
+- Поток харнесса копится в памяти (`Spec.Stdout`) и после выхода пишется в `claude-output.json` / `codex-output.jsonl` / `opencode-output.jsonl` рабочего каталога для отладочного пакета: растущий журнал в checkout попадал бы в поиски самого агента. Повтор шага 2 дописывает журнал, пустой поток ничего не пишет. Вызовы инструментов и повторы — в лог по ходу; отказ — в лог ошибкой, отмена и таймаут — информацией.
 - Дочерние процессы на checkout (раннеры, git) получают окружение без секретов CI (`REVIEWER_GITLAB_TOKEN`, `PROJECT_KEY`, `CI_JOB_TOKEN`, …), а git reviewctl запускает без хуков и fsmonitor (`-c core.hooksPath=/dev/null -c core.fsmonitor=false`). Это дополнительный слой, а не граница: агент под тем же uid может прочитать `/proc/<pid>/environ` reviewctl; граница — отдельный uid или PID namespace. Ключ API — из env или токена профиля раннера (`ANTHROPIC_API_KEY`).
 
 ### Session caching
 
-- `--session <id>` → `claude --resume <id>` — переиспользует prompt cache (~90% экономии input tokens)
-- `--continue` → `claude --continue` — продолжает последнюю сессию
+- `--session <id>` → продолжение сессии (`claude --resume`, `codex exec resume`, `opencode --session`) — переиспользует prompt cache (~90% экономии input tokens)
+- `--continue` → последняя сессия рабочего каталога (`claude --continue`, `codex exec resume --last`, `opencode --continue`); с `--session` побеждает явный id
+- Стоимость повторного запуска — только его: `CLIRunner` помнит сессию и потраченное прошлым запуском (`agentkit.Spent`), Codex вычитает его из накопительного счёта треда; Claude Code отдаёт стоимость процесса
 
 ### Парсинг вывода
 
-`ParseClaudeResult` поддерживает поток NDJSON (`stream-json`), одиночный JSON-объект и JSON array — потоковый декодер (`json.Decoder`), толерантен к обрезанному выводу. Ненулевой выход раннера разбирается `claudeRunError`: причина сбоя (billing, auth, rate_limit, api_error) берётся из события ошибки в потоке.
+Поток разбирает agentkit — терпимо к незнакомым и обрезанным строкам. Отказ харнесса — `agentkit.Failure` со своей причиной; `runReason` переводит её в закрытый набор `RunReason`: `Billing`/`Quota` → `billing`, `Auth` → `auth`, `RateLimit` → `rate_limit`, `Overloaded`/`Server` → `api_error`, `ContextOverflow`/`Refusal`/`BadRequest`/`Other` → `other`; отмена (контекст или SIGTERM снаружи) — `cancelled`, таймаут — `timeout`.
 
 ---
 
@@ -171,13 +168,17 @@ cmd/reviewctl/
 pkg/reviewer/ctl/
   config.go            — Config struct, Validate(), HasGitLab()
   ctl.go               — Controller: Review(), Upload(), Comment(), postComments()
-  claude.go            — ClaudeResult, ParseClaudeResult (streaming JSON decoder)
   upload.go            — HTTP client: upload review.json + R*.md
   prompt.go            — HTTP client: fetch prompt + CI variable substitution
   gitlab.go            — GitLab client: summary, inline, cleanup
   html.go              — goldmark markdown → HTML rendering
   review.html.tmpl     — HTML template (embedded)
   gitlab_comment.tmpl  — MR comment markdown template (embedded)
+
+pkg/reviewer/runner/
+  runner.go            — ReviewRunner, Result (agentkit.Result + Failed), ToModelInfo
+  cli.go               — CLIRunner: Claude Code, Codex, opencode через agentkit
+  direct.go            — DirectRunner: свой цикл через API провайдера
 ```
 
 ---

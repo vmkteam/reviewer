@@ -19,12 +19,26 @@ passes only the project key, server URL and credentials, so it stays thin. The
 runner flags below are **local overrides**: an explicit flag always wins over the
 profile. Multi-review is profile-driven too (see below).
 
-The reviewed checkout is untrusted, so CLI runners ignore the agent config it
-ships: `claude` loads user settings only, no MCP servers and no auto-memory;
-`opencode` runs with project config off (`OPENCODE_DISABLE_PROJECT_CONFIG`) and
-formatters and LSP off (merged into your `OPENCODE_CONFIG_CONTENT`, if set), and
-refuses to start when the checkout contains `.opencode/` or `opencode.json(c)`,
-whose plugins it would load regardless.
+The CLI runners — `claude`, `codex`, `opencode` — run through
+[agentkit](https://github.com/vmkteam/agentkit). The reviewed checkout is
+untrusted, so they ignore the agent config it ships:
+
+- `claude` and `opencode` run isolated: no settings, `CLAUDE.md`, hooks, MCP
+  servers, memory or plugins of the project or the machine. For `claude` that
+  includes `~/.claude/settings.json`: its `apiKeyHelper`, `env` block (a base
+  URL, Bedrock or Vertex switches) and `model` do not apply — give the key and
+  the switches as environment variables.
+- `codex` reads no project config in an untrusted directory; your
+  `config.toml` and the project's `AGENTS.md` stay.
+- `opencode` keeps your `OPENCODE_CONFIG_CONTENT` (it must be a JSON object)
+  with formatters and LSP turned off, refuses to start when the checkout
+  contains `.opencode/` or `opencode.json(c)`, and refuses a release older than
+  agentkit supports.
+
+The profile token goes to the harness as `ANTHROPIC_API_KEY` (claude) or
+`CODEX_API_KEY` (codex — `codex exec` does not read `OPENAI_API_KEY`), unless
+the environment has it. The stream of each run is kept in
+`<runner>-output.json(l)` for the debug bundle; a Step 2 retry appends to it.
 
 ## Flags & Environment Variables
 
@@ -39,8 +53,8 @@ Most flags have an environment-variable default for CI.
 | `--public-url` | `$REVIEWSRV_PUBLIC_URL` | *falls back to `--url`* | Browser-facing base URL used in MR comment links |
 | `--dir` | `$REVIEW_DIR` | `.` | Working directory with review files |
 | `--verbose` | `$REVIEW_VERBOSE` | `false` | Verbose output |
-| `--session` | — | — | Claude session ID for `--resume` (reuses prompt cache) |
-| `--continue` | — | `false` | Continue the last Claude session instead of `--resume` |
+| `--session` | — | — | Session ID of the CLI runner to resume (reuses prompt cache); wins over `--continue` |
+| `--continue` | — | `false` | Continue the latest session of the CLI runner in `--dir` (codex: `exec resume --last`) |
 | `--debug-upload` | `$REVIEW_DEBUG_UPLOAD` | `false` | Always upload artifacts to `/v1/upload/debug/` (failures upload regardless) |
 | `--timeout` | `$REVIEW_TIMEOUT` | `30m` | Per-run timeout (and per panel member/judge); `0` = no timeout |
 
@@ -176,8 +190,10 @@ go test ./pkg/reviewer/ctl/... # run tests
 
 ## Docker CI Image
 
-The base image (Claude Code CLI + settings + HTML template) is built by
-[vmkteam/docker-claude-ci](https://github.com/vmkteam/docker-claude-ci); layer
+The base image (Claude Code, Codex and opencode CLIs + settings + HTML template) is built by
+[vmkteam/docker-claude-ci](https://github.com/vmkteam/docker-claude-ci) — take a
+release newer than 0.2.0: that one has an opencode reviewctl refuses, and
+settings of Claude Code an isolated run does not read; layer
 `ast-index` and the latest `reviewctl` release on top (the same Dockerfile is
 shown in the admin panel's **CI Setup** dialog):
 

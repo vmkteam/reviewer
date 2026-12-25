@@ -18,17 +18,15 @@ var ciSecretEnv = []string{
 }
 
 // ChildEnv is the environment of a subprocess reviewctl starts on the untrusted
-// checkout — a runner CLI, git: the ambient one without ciSecretEnv, plus extra.
-// extra comes last, and for a key also in the ambient env (a merged
-// OPENCODE_CONFIG_CONTENT) os/exec keeps the last value. Defense in depth, not a
-// boundary: a process under the same uid can still read reviewctl's own
-// /proc/<pid>/environ; only a separate uid or PID namespace closes that.
-func ChildEnv(extra ...string) []string {
-	env := slices.DeleteFunc(os.Environ(), func(kv string) bool {
+// checkout — a runner CLI, git: the ambient one without ciSecretEnv. Defense
+// in depth, not a boundary: a process under the same uid can still read
+// reviewctl's own /proc/<pid>/environ; only a separate uid or PID namespace
+// closes that.
+func ChildEnv() []string {
+	return slices.DeleteFunc(os.Environ(), func(kv string) bool {
 		name, _, _ := strings.Cut(kv, "=")
 		return slices.Contains(ciSecretEnv, name)
 	})
-	return append(env, extra...)
 }
 
 // GitArgs prefixes the arguments of a git command reviewctl runs on the

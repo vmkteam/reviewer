@@ -107,7 +107,7 @@ type retryStep2RunnerStub struct {
 
 func (r *retryStep2RunnerStub) Name() string         { return "stub" }
 func (r *retryStep2RunnerStub) SetSession(id string) { r.sessionSet = id }
-func (r *retryStep2RunnerStub) Run(_ context.Context, _ string) (*runner.ClaudeResult, error) {
+func (r *retryStep2RunnerStub) Run(_ context.Context, _ string) (*runner.Result, error) {
 	r.runCalled = true
 	if r.beforeRun != nil {
 		if err := r.beforeRun(); err != nil {
@@ -117,7 +117,7 @@ func (r *retryStep2RunnerStub) Run(_ context.Context, _ string) (*runner.ClaudeR
 	if r.runErr != nil {
 		return nil, r.runErr
 	}
-	return &runner.ClaudeResult{}, nil
+	return &runner.Result{}, nil
 }
 
 func TestRetryStep2(t *testing.T) {

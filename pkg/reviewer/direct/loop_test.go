@@ -13,11 +13,13 @@ import (
 	"reviewsrv/pkg/reviewer"
 
 	"github.com/stretchr/testify/require"
+	"github.com/vmkteam/agentkit"
 )
 
 // scriptedProvider returns a fixed sequence of responses and records the
 // requests it saw, so loop behaviour can be asserted without a network.
 type scriptedProvider struct {
+	price     agentkit.Price
 	responses []Response
 	i         int
 	seen      []Request
@@ -33,8 +35,8 @@ func (s *scriptedProvider) Complete(_ context.Context, req Request) (Response, e
 	return r, nil
 }
 
-func (s *scriptedProvider) Model() string    { return "fake-model" }
-func (s *scriptedProvider) Pricing() Pricing { return Pricing{InputPerMTok: 1, OutputPerMTok: 1} }
+func (s *scriptedProvider) Model() string           { return "fake-model" }
+func (s *scriptedProvider) Pricing() agentkit.Price { return s.price }
 
 func validSubmitArgs(t *testing.T, severity string) json.RawMessage {
 	t.Helper()
@@ -61,12 +63,27 @@ func validSubmitArgs(t *testing.T, severity string) json.RawMessage {
 	return b
 }
 
+func TestRunPricesEachRound(t *testing.T) {
+	// A prompt over the model's limit pays its long rates: that round, not the
+	// rounds before it, and not the run for the sum of them.
+	price := agentkit.Price{Input: 1, Output: 1, LongAbove: 1000, Long: agentkit.Rates{Input: 5, CachedInput: 2, Output: 5}}
+	reg := NewReviewRegistry(ReviewToolsConfig{Dir: t.TempDir()})
+	prov := &scriptedProvider{price: price, responses: []Response{
+		{ToolCalls: []ToolCall{{ID: "1", Name: "glob", Args: json.RawMessage(`{"pattern":"*"}`)}}, Usage: Usage{InputTokens: 900, OutputTokens: 100}},
+		{ToolCalls: []ToolCall{{ID: "2", Name: "submit_review", Args: validSubmitArgs(t, "high")}}, Usage: Usage{InputTokens: 200, CacheReadTokens: 900, OutputTokens: 100}},
+	}}
+
+	res, err := Run(t.Context(), prov, reg, "system", "review this", Options{MaxRounds: 10})
+	require.NoError(t, err)
+	require.InEpsilon(t, (900+100+200*5+900*2+100*5)/1e6, res.CostUsd, 1e-9)
+}
+
 func TestRunSubmitsReview(t *testing.T) {
 	dir := t.TempDir()
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "main.go"), []byte("package main\n"), 0o644))
 
 	reg := NewReviewRegistry(ReviewToolsConfig{Dir: dir})
-	prov := &scriptedProvider{responses: []Response{
+	prov := &scriptedProvider{price: agentkit.Price{Input: 1, Output: 1}, responses: []Response{
 		{ToolCalls: []ToolCall{{ID: "1", Name: "read_file", Args: json.RawMessage(`{"path":"main.go"}`)}}, Usage: Usage{InputTokens: 100, OutputTokens: 10}},
 		{ToolCalls: []ToolCall{{ID: "2", Name: "submit_review", Args: validSubmitArgs(t, "high")}}, Usage: Usage{InputTokens: 50, OutputTokens: 20, CacheReadTokens: 40}},
 	}}
@@ -80,7 +97,7 @@ func TestRunSubmitsReview(t *testing.T) {
 	require.Equal(t, 30, res.Usage.OutputTokens)
 	require.Equal(t, 40, res.Usage.CacheReadTokens)
 	require.Equal(t, "fake-model", res.Model)
-	require.InEpsilon(t, prov.Pricing().Cost(Usage{InputTokens: 150, OutputTokens: 30}), res.CostUsd, 1e-9)
+	require.InEpsilon(t, prov.Pricing().Cost(agentkit.Usage{Input: 150, Output: 30}), res.CostUsd, 1e-9)
 
 	// review.json written and valid.
 	data, err := os.ReadFile(filepath.Join(dir, "review.json"))
@@ -349,8 +366,8 @@ type failingProvider struct{ err error }
 func (f failingProvider) Complete(context.Context, Request) (Response, error) {
 	return Response{}, f.err
 }
-func (failingProvider) Model() string    { return "fake-model" }
-func (failingProvider) Pricing() Pricing { return Pricing{} }
+func (failingProvider) Model() string           { return "fake-model" }
+func (failingProvider) Pricing() agentkit.Price { return agentkit.Price{} }
 
 func TestRunProviderTransportErrorReason(t *testing.T) {
 	reg := NewReviewRegistry(ReviewToolsConfig{Dir: t.TempDir()})

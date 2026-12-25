@@ -158,10 +158,10 @@ reviewctl version   # Print version
 
 Key flags: `--key`, `--url`, `--runner` (`claude` | `opencode` | `codex` | `direct`), `--model`, `--session` (prompt cache reuse), `--continue` (resume last session), `--allow-dangerous-permissions` (opencode `--auto`; default `true` for unattended CI). All flags have env variable equivalents for CI. See `reviewctl --help` for details.
 
-**Runners:** the runner and its model/effort/provider come from the project's **runner profile** (configured in the admin panel and fetched at run time); CI does not pass them. The `--runner`/`--model`/`--effort`/`--api-*` flags still override the profile for local runs.
+**Runners:** the CLI runners go through [agentkit](https://github.com/vmkteam/agentkit). The runner and its model/effort/provider come from the project's **runner profile** (configured in the admin panel and fetched at run time); CI does not pass them. The `--runner`/`--model`/`--effort`/`--api-*` flags still override the profile for local runs.
 
 - `claude` (default) — Claude Code CLI, full agentic exploration.
-- `opencode` — opencode CLI (any provider configured in opencode, incl. OpenRouter), `--model provider/model`. Runs on the operator's own opencode config only (project config, formatters and LSP off) and refuses a checkout that ships `.opencode/` or `opencode.json(c)`: opencode would execute their plugins with the job's secrets, and no opencode switch prevents it.
+- `opencode` — opencode CLI (any provider configured in opencode, incl. OpenRouter), `--model provider/model`. Runs on the operator's own opencode config only (project config, formatters and LSP off) and refuses a checkout that ships `.opencode/` or `opencode.json(c)`: opencode would execute their plugins with the job's secrets, and the switches against it are variables opencode has renamed before. opencode older than 2.5.1 is refused.
 - `codex` — `codex exec` CLI (OpenAI Codex), `--model gpt-6-sol` by default; `--effort` maps to `model_reasoning_effort`.
 - `direct` — calls the LLM API itself (no CLI) with a narrow review tool set (read/grep/glob/git_diff/ast, plus `http_fetch` scoped to the project's task tracker). Prompt caching + diff preload make it the cheapest and fastest path. Adds `--api-provider` (`deepseek` | `openai` (Responses API) | `openai-compat` | `anthropic`), `--api-base-url`, `--effort` (`low`..`max`); the API key comes from `REVIEW_API_KEY` (or `ANTHROPIC_API_KEY` / `DEEPSEEK_API_KEY` / `OPENAI_API_KEY`). The `ast_*` navigation tools shell out to the optional [`ast-index`](https://github.com/defendend/Claude-ast-index-search) binary — auto-detected on `PATH` (the generated CI image installs it), with the index rebuilt per run; when absent the tools are simply not offered.
 
@@ -192,7 +192,7 @@ The admin panel (`/vt/`) provides ready-to-use CI configuration:
 3. Add CI/CD variables to your GitLab project:
    - `PROJECT_KEY` — project key from reviewer
    - `REVIEWSRV_URL` — reviewer server URL
-   - credentials for the project's runner profile — e.g. `ANTHROPIC_API_KEY` for the `claude` runner, `DEEPSEEK_API_KEY`/`OPENAI_API_KEY`/`REVIEW_API_KEY` for the `direct` runner (or set a fallback token on the profile)
+   - credentials for the project's runner profile — e.g. `ANTHROPIC_API_KEY` for the `claude` runner, `CODEX_API_KEY` for the `codex` runner, `DEEPSEEK_API_KEY`/`OPENAI_API_KEY`/`REVIEW_API_KEY` for the `direct` runner (or set a fallback token on the profile)
    - `REVIEWER_GITLAB_TOKEN` — GitLab token for MR comments (optional)
 4. Paste the generated YAML into your repository's `.gitlab-ci.yml`.
 

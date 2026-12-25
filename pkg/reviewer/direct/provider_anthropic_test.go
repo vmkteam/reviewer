@@ -2,6 +2,7 @@ package direct
 
 import (
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -153,6 +154,34 @@ func TestAnthropicCompleteFailsFastOnBilling(t *testing.T) {
 	require.Error(t, err)
 	require.Equal(t, int32(1), calls.Load(), "billing must not be retried")
 	require.Equal(t, reviewer.RunReasonBilling, providerReason(err))
+}
+
+func TestAnthropicErrors(t *testing.T) {
+	const balance = "Your credit balance is too low to access the Anthropic API."
+	tests := []struct {
+		name   string
+		status int
+		kind   string
+		text   string
+		reason string
+		calls  int32
+	}{
+		{"an empty balance under a server error", 500, "api_error", balance, reviewer.RunReasonBilling, 1},
+		{"an empty balance under a rate limit", 429, "rate_limit_error", balance, reviewer.RunReasonBilling, 1},
+		{"a wrong key", 401, "authentication_error", "invalid x-api-key", reviewer.RunReasonAuth, 1},
+		{"a gateway that calls a refusal an invalid request", 403, "invalid_request_error", "blocked", reviewer.RunReasonAuth, 1},
+		{"overloaded", 529, "overloaded_error", "Overloaded", reviewer.RunReasonAPIError, maxRetries + 1},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			reply := jsonError(tt.status, fmt.Sprintf(`{"type":"error","error":{"type":%q,"message":%q}}`, tt.kind, tt.text))
+			p, calls := anthropicStub(t, reply, reply, reply, reply)
+			_, err := p.Complete(t.Context(), Request{Messages: []Message{{Role: RoleUser, Text: "go"}}})
+			require.Error(t, err)
+			require.Equal(t, tt.reason, providerReason(err))
+			require.Equal(t, tt.calls, calls.Load())
+		})
+	}
 }
 
 func TestIsAnthropicTransient(t *testing.T) {
