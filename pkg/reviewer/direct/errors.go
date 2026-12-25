@@ -1,14 +1,12 @@
 package direct
 
 import (
-	"cmp"
 	"errors"
 	"fmt"
 	"io"
 	"net"
 	"net/http"
 	"net/url"
-	"strconv"
 
 	"reviewsrv/pkg/reviewer"
 
@@ -34,11 +32,13 @@ func providerFailure(err error) *agentkit.Failure {
 		// Errors inside the SSE stream carry the stream's 200: the kind decides.
 		return agentkit.NewFailure("", string(ae.Type()), ae.StatusCode, ae.RawJSON())
 	case errors.As(err, &apiErr):
-		code, _ := apiErr.Code.(string)
-		if _, notNum := strconv.Atoi(code); notNum == nil {
-			code = "" // a gateway repeats the status there: the type says more
+		kind, _ := apiErr.Code.(string)
+		if apiErr.Type != "" && agentkit.NewFailure("", kind, 0, "").Reason == agentkit.Other {
+			// No code, or one of a gateway's own, such as the status repeated: the type
+			// says more.
+			kind = apiErr.Type
 		}
-		return agentkit.NewFailure("", cmp.Or(code, apiErr.Type), apiErr.HTTPStatusCode, apiErr.Message)
+		return agentkit.NewFailure("", kind, apiErr.HTTPStatusCode, apiErr.Message)
 	case errors.As(err, &reqErr):
 		// An error body go-openai could not decode (a proxy's HTML page): the
 		// status is all there is.
@@ -112,26 +112,19 @@ func isTransportError(err error) bool {
 // retrying: anything but a definitive rejection (billing, auth, a bad request).
 // It covers what the SDK would retry on request open (408/409/429/5xx), an
 // error event inside the SSE stream (200 + api_error/overloaded_error) and a
-// reset HTTP/2 stream — a bare transport error, hence retry-by-default.
+// reset HTTP/2 stream — a bare transport error, hence retry-by-default. The
+// reason of the failure decides, so the retries and the recorded reason agree,
+// behind a gateway with its own words for errors too.
 func isAnthropicTransient(err error) bool {
 	var ae *anthropic.Error
 	if !errors.As(err, &ae) {
 		return true
 	}
-	switch ae.Type() {
-	case anthropic.ErrorTypeRateLimitError, anthropic.ErrorTypeOverloadedError,
-		anthropic.ErrorTypeAPIError, anthropic.ErrorTypeTimeoutError:
-		// A used-up balance may come as any of them: a retry would not help.
-		reason := providerFailure(err).Reason
-		return reason != agentkit.Billing && reason != agentkit.Quota
-	case anthropic.ErrorTypeInvalidRequestError, anthropic.ErrorTypeAuthenticationError, anthropic.ErrorTypePermissionError,
-		anthropic.ErrorTypeNotFoundError, anthropic.ErrorTypeBillingError:
-		return false
+	f := providerFailure(err)
+	if f.Reason == agentkit.Other {
+		// Nothing known of it: an error event mid-stream (200) or a conflict may
+		// pass, the rest is a rejection.
+		return ae.StatusCode == http.StatusOK || ae.StatusCode == http.StatusConflict
 	}
-	// Unrecognized body: decide by status (200 = an error event mid-stream).
-	switch ae.StatusCode {
-	case http.StatusOK, http.StatusRequestTimeout, http.StatusConflict, http.StatusTooManyRequests:
-		return true
-	}
-	return ae.StatusCode >= http.StatusInternalServerError
+	return f.IsTransient()
 }

@@ -4,11 +4,11 @@ import (
 	"bytes"
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"maps"
 	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -44,6 +44,8 @@ type CLIRunner struct {
 	// NoAutoApprove makes opencode reject what its permission config asks
 	// about instead of approving it (--auto).
 	NoAutoApprove bool
+	// Timeout caps one Run; zero is no limit.
+	Timeout time.Duration
 	// Token is the runner-profile API key, injected as the harness's key
 	// variable (see credEnv). opencode reads its own stored credentials.
 	Token string
@@ -73,6 +75,20 @@ var sessionLogs = map[agentkit.Harness]string{
 	agentkit.Opencode: reviewer.OpencodeSessionLog,
 }
 
+// claudeDenied is what a Claude Code review never does. An isolated run does not
+// read the user's settings, so the denials an image or an operator keeps there do
+// not apply; those of a managed policy do, on top of these. They are a safety net,
+// not a boundary: a rule is matched by the start of a command.
+//
+// The last two wake the agent up later: claude -p waits for that up to an hour
+// with the review ready, and the run ends by its timeout.
+var claudeDenied = []string{
+	"Bash(git push:*)", "Bash(git commit:*)",
+	"Bash(ssh:*)", "Bash(sudo:*)", "Bash(su:*)",
+	"Read(**/.env)",
+	"ScheduleWakeup", "CronCreate",
+}
+
 // Name implements ReviewRunner.
 func (r *CLIRunner) Name() string { return string(r.Harness) }
 
@@ -96,6 +112,7 @@ func (r *CLIRunner) Run(ctx context.Context, prompt string) (*Result, error) {
 	// The stream is held in memory and written after the run: a log growing
 	// in the checkout would show up in the agent's own searches.
 	var out bytes.Buffer
+	calls := make(map[string]string) // by the call's id, what it was: a failure names only the id
 	spec := agentkit.Spec{
 		Harness:  r.Harness,
 		Dir:      r.Dir,
@@ -111,16 +128,22 @@ func (r *CLIRunner) Run(ctx context.Context, prompt string) (*Result, error) {
 		// untrusted dir; it keeps the operator's config.toml and the
 		// project's AGENTS.md, as it always did.
 		Isolated: r.Harness != agentkit.Codex,
-		Timeout:  runnerTimeout,
-		OnEvent:  func(e agentkit.Event) { r.logEvent(ctx, e) },
+		Timeout:  max(r.Timeout, 0),
+		OnEvent:  func(e agentkit.Event) { r.logEvent(ctx, e, calls) },
 		Stdout:   &out,
 		Env:      r.env(),
 		// The CI environment without reviewctl's own secrets: the agent and
 		// every command it runs see it.
 		Exec:     host,
+		Claude:   claude.Options{DisallowedTools: claudeDenied},
 		Opencode: opencode.Options{NoAutoApprove: r.NoAutoApprove},
 	}
-	if r.SessionID != "" && r.SessionID == r.session {
+	// A second run with --continue — the judge's retry — continues the session of
+	// the first by its id: only then is what the first spent known and taken off.
+	if spec.Continue && r.session != "" {
+		spec.Session, spec.Continue = r.session, false
+	}
+	if spec.Session != "" && spec.Session == r.session {
 		spec.Spent = r.spent
 	}
 	r.Log.InfoContext(ctx, "running "+r.Name(), "dir", r.Dir, "promptLen", len(prompt), "model", r.Model, "effort", r.Effort,
@@ -158,6 +181,7 @@ func (r *CLIRunner) preflight(ctx context.Context, ex agentkit.Executor) error {
 		case agentkit.Missing: // the run says why, if it does not start either
 			r.Log.WarnContext(ctx, "cannot tell the version of "+name, "err", in.Err)
 		case agentkit.Tested:
+			r.Log.InfoContext(ctx, name+" version", "version", in.Version)
 		}
 	}
 	if r.Harness != agentkit.Opencode {
@@ -215,36 +239,46 @@ func (r *CLIRunner) saveOutput(ctx context.Context, data []byte) {
 	if len(data) == 0 {
 		return
 	}
-	path := filepath.Join(r.Dir, sessionLogs[r.Harness])
-	flag := os.O_CREATE | os.O_WRONLY | os.O_TRUNC
+	name := sessionLogs[r.Harness]
+	flag := os.O_TRUNC
 	if r.logged {
-		flag = os.O_CREATE | os.O_WRONLY | os.O_APPEND
+		flag = os.O_APPEND
 	}
-	f, err := os.OpenFile(path, flag, 0o644)
+	f, err := reviewer.OpenArtifact(r.Dir, name, flag)
 	if err == nil {
 		_, err = f.Write(data)
-		if cerr := f.Close(); err == nil {
-			err = cerr
-		}
+		err = errors.Join(err, f.Close())
 	}
 	if err != nil {
-		r.Log.WarnContext(ctx, "cannot write the session log", "path", path, "err", err)
+		r.Log.WarnContext(ctx, "cannot write the session log", "dir", r.Dir, "name", name, "err", err)
 		return
 	}
 	r.logged = true
 }
 
 // logEvent surfaces the progress of a run to the runner log as it streams.
-func (r *CLIRunner) logEvent(ctx context.Context, e agentkit.Event) {
+// calls keeps the tool calls of the run by id.
+func (r *CLIRunner) logEvent(ctx context.Context, e agentkit.Event, calls map[string]string) {
 	name := r.Name()
 	switch e.Kind {
 	case agentkit.Tool:
 		r.Log.InfoContext(ctx, name+" tool", "tool", e.Tool, "detail", e.Detail) // agentkit keeps it short
+		if e.ToolID != "" {
+			calls[e.ToolID] = strings.TrimSpace(e.Tool + " " + e.Detail)
+		}
+	case agentkit.ToolResult:
+		// Only failures, as the direct runner does: a denied call may be an
+		// injected prompt at work, a failed one a broken tracker or expired
+		// token. A review that ends well leaves no debug bundle to look into.
+		if e.Failed {
+			r.Log.WarnContext(ctx, name+" tool error", "call", calls[e.ToolID], "err", truncate(e.Output, 300))
+		}
+		delete(calls, e.ToolID)
 	case agentkit.Retry:
 		r.Log.WarnContext(ctx, name+" retry", "err", truncate(e.Message, 300))
 	case agentkit.Session:
 		r.Log.DebugContext(ctx, name+" session", "sessionId", e.Session)
-	case agentkit.Text, agentkit.ToolResult, agentkit.Spend: // the session log holds them, the result the spending
+	case agentkit.Text, agentkit.Spend: // the session log holds the text, the result the spending
 	}
 }
 
@@ -274,11 +308,25 @@ func (r *CLIRunner) logResult(ctx context.Context, res *Result, err error) {
 		"status", status,
 	)
 	if res.Cost.Source == agentkit.Unknown && res.Model != "" {
-		r.Log.WarnContext(ctx, noPriceMsg, "model", res.Model)
+		if u.Total() > 0 {
+			r.Log.WarnContext(ctx, noPriceMsg, "model", res.Model)
+		} else {
+			r.Log.InfoContext(ctx, name+" stopped before it told its spending: the cost is recorded as 0")
+		}
 	}
 	switch status {
 	case reviewer.RunStatusFailed:
-		r.Log.ErrorContext(ctx, name+" run failed", "reason", reason, "err", truncate(err.Error(), 2000))
+		attrs := []any{"reason", reason, "err", truncate(err.Error(), 2000)}
+		// RunReason has one word for an empty balance and a used-up plan: the
+		// first is to top up, the second to wait for.
+		var f *agentkit.Failure
+		if errors.As(err, &f) {
+			attrs = append(attrs, "failure", f.Reason)
+			if !f.ResetAt.IsZero() {
+				attrs = append(attrs, "resetAt", f.ResetAt.UTC())
+			}
+		}
+		r.Log.ErrorContext(ctx, name+" run failed", attrs...)
 	case reviewer.RunStatusCancelled, reviewer.RunStatusTimeout:
 		r.Log.InfoContext(ctx, name+" run stopped", "status", status, "err", truncate(err.Error(), 500))
 	}

@@ -83,7 +83,7 @@ test:
 	@PGDATABASE=$(TEST_PGDATABASE) go test -count=1 $(GOFLAGS) -coverprofile=coverage.txt -covermode count $(PKG)
 
 test-short:
-	@go test $(GOFLAGS) -v -test.short -test.run="Test[^D][^B]" -coverprofile=coverage.txt -covermode count $(PKG)
+	@go test $(GOFLAGS) -v -test.short -test.skip="^TestDB" -coverprofile=coverage.txt -covermode count $(PKG)
 
 mod:
 	@go mod tidy

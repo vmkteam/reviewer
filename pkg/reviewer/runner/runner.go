@@ -11,11 +11,6 @@ import (
 	"github.com/vmkteam/agentkit"
 )
 
-// runnerTimeout caps how long a single runner may take. Guards against a hung
-// CLI or API stalling a CI job indefinitely when the caller passed a context
-// without a deadline.
-const runnerTimeout = 30 * time.Minute
-
 // checkTimeout caps a CLI's --version: a CLI that hangs on it would hold the job
 // before the run's own timeout starts.
 const checkTimeout = time.Minute

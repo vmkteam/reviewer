@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
-	"path/filepath"
 	"time"
 
 	"reviewsrv/pkg/reviewer"
@@ -39,6 +38,8 @@ type DirectRunner struct {
 	// for 1M-context providers so mid-run compaction (a full cache re-write)
 	// doesn't fire on reviews that comfortably fit the window.
 	CompactAt int
+	// Timeout caps one Run; zero is no limit.
+	Timeout time.Duration
 	// Tracker enables the tracker-scoped http_fetch tool (see direct.TrackerConfig).
 	Tracker *direct.TrackerConfig
 	Log     *slog.Logger
@@ -54,10 +55,13 @@ func (r *DirectRunner) SetSession(string) {}
 
 // Run executes the agent loop and maps the result onto Result.
 func (r *DirectRunner) Run(ctx context.Context, prompt string) (*Result, error) {
-	// Cap the whole run like the CLI runners do (runnerTimeout), so a hung API
-	// or runaway loop can't stall a CI job when the caller passed no deadline.
-	ctx, cancel := context.WithTimeout(ctx, runnerTimeout)
-	defer cancel()
+	// Cap the whole run like the CLI runners do, so a hung API or runaway loop
+	// can't stall a CI job.
+	if r.Timeout > 0 {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, r.Timeout)
+		defer cancel()
+	}
 
 	// CI branch names rarely resolve in a CI clone; map them onto refs that do.
 	// Local runs carry no CI branch metadata; without a base the preload and the
@@ -158,10 +162,9 @@ func (r *DirectRunner) Run(ctx context.Context, prompt string) (*Result, error) 
 func (r *DirectRunner) attachSessionLog(ctx context.Context, opts *direct.Options) func() {
 	var enc *json.Encoder
 	closeFn := func() {}
-	path := filepath.Join(r.Dir, reviewer.DirectSessionLog)
-	if f, err := os.Create(path); err != nil {
+	if f, err := reviewer.OpenArtifact(r.Dir, reviewer.DirectSessionLog, os.O_TRUNC); err != nil {
 		if r.Log != nil {
-			r.Log.WarnContext(ctx, "direct: cannot open session log", "path", path, "err", err)
+			r.Log.WarnContext(ctx, "direct: cannot open session log", "dir", r.Dir, "err", err)
 		}
 	} else {
 		enc = json.NewEncoder(f)

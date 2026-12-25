@@ -171,6 +171,11 @@ func TestAnthropicErrors(t *testing.T) {
 		{"a wrong key", 401, "authentication_error", "invalid x-api-key", reviewer.RunReasonAuth, 1},
 		{"a gateway that calls a refusal an invalid request", 403, "invalid_request_error", "blocked", reviewer.RunReasonAuth, 1},
 		{"overloaded", 529, "overloaded_error", "Overloaded", reviewer.RunReasonAPIError, maxRetries + 1},
+		{"a gateway's rate limit", 429, "invalid_request_error", "refused", reviewer.RunReasonRateLimit, maxRetries + 1},
+		{"a gateway's failure", 502, "invalid_request_error", "refused", reviewer.RunReasonAPIError, maxRetries + 1},
+		{"a conflict", 409, "conflict_error", "try again", reviewer.RunReasonOther, maxRetries + 1},
+		{"a bad request", 400, "invalid_request_error", "max_tokens is too large", reviewer.RunReasonOther, 1},
+		{"a kind and a status nobody knows", 418, "teapot_error", "short and stout", reviewer.RunReasonOther, 1},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -182,6 +187,14 @@ func TestAnthropicErrors(t *testing.T) {
 			require.Equal(t, tt.calls, calls.Load())
 		})
 	}
+}
+
+func TestAnthropicCompleteRetriesAnUnknownErrorInTheStream(t *testing.T) {
+	event := sse(strings.NewReplacer("api_error", "brand_new_error", "Internal server error", "Something new").Replace(sseAPIError))
+	p, calls := anthropicStub(t, event, event, event, event)
+	_, err := p.Complete(t.Context(), Request{Messages: []Message{{Role: RoleUser, Text: "go"}}})
+	require.Error(t, err)
+	require.EqualValues(t, maxRetries+1, calls.Load())
 }
 
 func TestIsAnthropicTransient(t *testing.T) {

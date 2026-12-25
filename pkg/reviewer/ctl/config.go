@@ -93,7 +93,8 @@ type Config struct {
 	// members' outputs and uploads one fused review. Nil = no fusion (members only).
 	Judge *MemberSpec
 
-	// Timeout bounds each member and the judge run (--timeout / $REVIEW_TIMEOUT).
+	// Timeout bounds each run of a runner — a review, a panel member, the judge
+	// (--timeout / $REVIEW_TIMEOUT).
 	// 0 = no timeout. Members run concurrently, so this caps the slowest one.
 	Timeout time.Duration
 
@@ -168,7 +169,7 @@ func (c *Config) ResolveDefaults() {
 	}
 	// Direct runner against Anthropic: pin a concrete model so cost and quality
 	// stay predictable. Other providers require an explicit --model.
-	if c.Runner == runner.RunnerDirect && c.APIProvider == direct.ProviderAnthropic && c.Model == "" {
+	if c.Runner == runner.RunnerDirect && strings.EqualFold(c.APIProvider, direct.ProviderAnthropic) && c.Model == "" {
 		c.Model = "claude-opus-5-6" //nolint:goconst // pinned model id
 	}
 	// Codex reports no dollar cost, so pin a concrete model: the CLI then uses a
@@ -190,11 +191,16 @@ func (c *Config) ResolveDefaults() {
 const defaultEffort = "xhigh"
 
 // usesEffort reports whether the runner passes a reasoning effort on: opencode
-// has it as a variant of the model, which the model may not have, and an
-// OpenAI-compatible endpoint may reject the field.
+// has it as a variant of the model, which the model may not have, and not every
+// provider of the direct runner takes one.
 func (c *Config) usesEffort() bool {
-	return c.Runner != runner.RunnerOpenCode &&
-		(c.Runner != runner.RunnerDirect || c.APIProvider != direct.ProviderOpenAICompat)
+	switch c.Runner {
+	case runner.RunnerOpenCode:
+		return false
+	case runner.RunnerDirect:
+		return direct.SendsEffort(c.APIProvider, c.APIBaseURL)
+	}
+	return true
 }
 
 // MemberSpec is one panel member. For the --multi local override it is just a

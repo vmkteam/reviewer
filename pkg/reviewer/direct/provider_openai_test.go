@@ -84,6 +84,7 @@ func TestOpenAIErrors(t *testing.T) {
 		{"a rate limit", openai.APIError{HTTPStatusCode: 429, Type: "requests", Code: "rate_limit_exceeded"}, reviewer.RunReasonRateLimit, true},
 		{"an exhausted quota", openai.APIError{HTTPStatusCode: 429, Type: "insufficient_quota", Code: "insufficient_quota"}, reviewer.RunReasonBilling, false},
 		{"an exhausted quota, the code is the status", openai.APIError{HTTPStatusCode: 429, Type: "insufficient_quota", Code: "429"}, reviewer.RunReasonBilling, false},
+		{"an exhausted quota under a gateway's own code", openai.APIError{HTTPStatusCode: 429, Type: "insufficient_quota", Code: "account_limit"}, reviewer.RunReasonBilling, false},
 		{"an exhausted quota, in the text only", openai.APIError{HTTPStatusCode: 429, Message: "insufficient_quota: check your plan"}, reviewer.RunReasonBilling, false},
 		{"a model the key has no access to", openai.APIError{HTTPStatusCode: 403, Type: generic, Code: "model_not_found"}, reviewer.RunReasonAuth, false},
 		{"a bad request", openai.APIError{HTTPStatusCode: 400, Type: generic}, reviewer.RunReasonOther, false},

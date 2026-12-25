@@ -15,6 +15,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/vmkteam/agentkit"
+	"github.com/vmkteam/agentkit/codex/codextest"
 )
 
 func writeReviewJSON(t *testing.T, path string, draft *rest.ReviewDraft) error {
@@ -118,6 +120,47 @@ func (r *retryStep2RunnerStub) Run(_ context.Context, _ string) (*runner.Result,
 		return nil, r.runErr
 	}
 	return &runner.Result{}, nil
+}
+
+// step2Runner is a real CLI runner over a fake Codex whose agent fills
+// review.json on the second run only.
+type step2Runner struct {
+	*runner.CLIRunner
+	results []*runner.Result
+}
+
+func (r *step2Runner) Run(ctx context.Context, prompt string) (*runner.Result, error) {
+	res, err := r.CLIRunner.Run(ctx, prompt)
+	r.results = append(r.results, res)
+	if len(r.results) == 2 && err == nil {
+		err = editReviewJSON(r.Dir, func(d *rest.ReviewDraft) { d.Files[0].Summary = "filled by the retry" })
+	}
+	return res, err
+}
+
+// The Step 2 retry resumes the session, and Codex counts it whole: what the first
+// pass spent must be in the review once.
+func TestStep2RecoveryBillsTheSessionOnce(t *testing.T) {
+	fake := codextest.Install(t, "exec-resume")
+	cfg := &Config{Dir: t.TempDir(), Runner: runner.RunnerCodex, Model: "gpt-6-luna"}
+	require.NoError(t, WriteReviewSkeleton(cfg.Dir, cfg))
+	r := &step2Runner{CLIRunner: &runner.CLIRunner{Harness: agentkit.Codex, Model: cfg.Model, Dir: cfg.Dir, Log: slog.New(slog.DiscardHandler)}}
+	c := NewController(cfg, r, slog.New(slog.DiscardHandler))
+
+	first, err := c.runner.Run(t.Context(), "review")
+	require.NoError(t, err)
+	require.Positive(t, first.Cost.USD)
+	draft, err := ReadReviewJSON(cfg.Dir)
+	require.NoError(t, err)
+	draft, err = c.runStep2Recovery(t.Context(), draft, first)
+	require.NoError(t, err)
+
+	require.Len(t, r.results, 2)
+	assert.Contains(t, fake.Last().Args, first.Session, "the retry resumes the session")
+	assert.InDelta(t, first.Cost.USD, draft.Review.ModelInfo.CostUsd, 1e-9)
+	assert.Equal(t, first.Usage.Input, draft.Review.ModelInfo.InputTokens)
+	assert.Equal(t, first.Usage.Output, draft.Review.ModelInfo.OutputTokens)
+	assert.InDelta(t, first.Cost.USD, c.runner.total(), 1e-9)
 }
 
 func TestRetryStep2(t *testing.T) {

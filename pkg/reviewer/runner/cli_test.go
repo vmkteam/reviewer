@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -85,6 +86,7 @@ func (h *onRecord) Handle(_ context.Context, r slog.Record) error {
 func TestCLIRunnerClaude(t *testing.T) {
 	t.Run("a review: the result, the session log, isolation, the profile's key", func(t *testing.T) {
 		t.Setenv(claude.KeyEnv, "")
+		t.Setenv(envTrackerToken, "") // a real one would win, and be printed
 		t.Setenv(reviewer.EnvGitLabToken, "glpat-secret")
 		rec, err := claudetest.Load("exec-ok")
 		require.NoError(t, err)
@@ -103,6 +105,8 @@ func TestCLIRunnerClaude(t *testing.T) {
 
 		call := fake.Last()
 		assert.Contains(t, call.Args, "--setting-sources=", "the checkout's settings are not read")
+		assert.Contains(t, call.Args, "--disallowedTools=Bash(git push:*),Bash(git commit:*),Bash(ssh:*),Bash(sudo:*),Bash(su:*),Read(**/.env),ScheduleWakeup,CronCreate",
+			"nor the user's: the denials there do not apply")
 		key, _ := call.Getenv(claude.KeyEnv)
 		assert.Equal(t, "sk-profile", key)
 		tracker, _ := call.Getenv(envTrackerToken)
@@ -161,12 +165,110 @@ func TestCLIRunnerClaude(t *testing.T) {
 		assert.NoFileExists(t, filepath.Join(r.Dir, reviewer.ClaudeSessionLog))
 	})
 
+	t.Run("a run cancelled midway keeps its log and what it spent", func(t *testing.T) {
+		claudetest.Hang(t, "exec-cancel")
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		r := newCLIRunner(t, agentkit.Claude, "claude-haiku-5-5")
+		r.Log = slog.New(&onRecord{fn: func(rec slog.Record) {
+			if rec.Message == "claude tool" {
+				cancel()
+			}
+		}})
+		res, err := r.Run(ctx, "hi")
+		assert.Equal(t, [2]string{reviewer.RunStatusCancelled, reviewer.RunReasonCancelled}, outcome(err))
+		require.NotNil(t, res)
+		assert.Positive(t, res.Usage.Output)
+		assert.NotEmpty(t, sessionLog(t, r))
+	})
+
 	t.Run("a timed-out run", func(t *testing.T) {
 		claudetest.Install(t, "exec-ok")
 		ctx, cancel := context.WithDeadline(t.Context(), time.Now().Add(-time.Second))
 		defer cancel()
 		_, err := newCLIRunner(t, agentkit.Claude, "claude-haiku-5-5").Run(ctx, "hi")
 		assert.Equal(t, [2]string{reviewer.RunStatusTimeout, reviewer.RunReasonTimeout}, outcome(err))
+	})
+
+	t.Run("the runner's own timeout", func(t *testing.T) {
+		claudetest.Hang(t, "exec-cancel")
+		r := newCLIRunner(t, agentkit.Claude, "claude-haiku-5-5")
+		r.Timeout = time.Second
+		_, err := r.Run(t.Context(), "hi")
+		assert.Equal(t, [2]string{reviewer.RunStatusTimeout, reviewer.RunReasonTimeout}, outcome(err))
+	})
+
+	t.Run("the session log does not go through a link of the checkout", func(t *testing.T) {
+		claudetest.Install(t, "exec-ok")
+		outside := filepath.Join(t.TempDir(), "file")
+		require.NoError(t, os.WriteFile(outside, []byte("mine"), 0o600))
+		r := newCLIRunner(t, agentkit.Claude, "claude-haiku-5-5")
+		require.NoError(t, os.Symlink(outside, filepath.Join(r.Dir, reviewer.ClaudeSessionLog)))
+		_, err := r.Run(t.Context(), "Reply with OK.")
+		require.NoError(t, err, "a log that cannot be written does not fail the review")
+		data, err := os.ReadFile(outside)
+		require.NoError(t, err)
+		assert.Equal(t, "mine", string(data))
+	})
+
+	t.Run("failed tool calls are in the log", func(t *testing.T) {
+		rec, err := claudetest.Load("exec-readonly")
+		require.NoError(t, err)
+		want := bytes.Count(rec.Stdout, []byte(`"is_error":true`))
+		require.Positive(t, want)
+		claudetest.Install(t, "exec-readonly")
+		r := newCLIRunner(t, agentkit.Claude, "claude-haiku-5-5")
+		var got int
+		r.Log = slog.New(&onRecord{fn: func(rec slog.Record) {
+			if rec.Message != "claude tool error" {
+				return
+			}
+			got++
+			assert.Equal(t, slog.LevelWarn, rec.Level)
+			rec.Attrs(func(a slog.Attr) bool {
+				assert.NotEmpty(t, a.Value.String(), "%s: the call and what it said", a.Key)
+				return true
+			})
+		}})
+		_, err = r.Run(t.Context(), "hi")
+		require.NoError(t, err)
+		assert.Equal(t, want, got)
+	})
+
+	t.Run("every result of a run counts", func(t *testing.T) {
+		// A background subagent wakes the agent for another turn: two results.
+		const model = "claude-haiku-5-5"
+		rec, err := claudetest.Load("exec-subagent")
+		require.NoError(t, err)
+		var (
+			results, turns int
+			cost           float64
+		)
+		for line := range bytes.Lines(rec.Stdout) {
+			var e struct {
+				Type     string `json:"type"`
+				NumTurns int    `json:"num_turns"`
+				Run      map[string]struct {
+					CostUSD float64 `json:"costUSD"`
+				} `json:"model_usage_since_last_result"`
+			}
+			require.NoError(t, json.Unmarshal(line, &e))
+			if e.Type != "result" {
+				continue
+			}
+			results++
+			turns += e.NumTurns
+			for _, m := range e.Run {
+				cost += m.CostUSD
+			}
+		}
+		require.Greater(t, results, 1)
+
+		claudetest.Install(t, "exec-subagent")
+		res, err := newCLIRunner(t, agentkit.Claude, model).Run(t.Context(), "review")
+		require.NoError(t, err)
+		assert.Equal(t, turns, res.Turns)
+		assert.InDelta(t, cost, res.Cost.USD, 1e-9)
 	})
 
 	t.Run("a resumed session is billed for itself, not for the session", func(t *testing.T) {
@@ -194,6 +296,14 @@ func TestCLIRunnerClaude(t *testing.T) {
 		assert.InDelta(t, last.Run[model].CostUSD, res.Cost.USD, 1e-9)
 		assert.Contains(t, fake.Last().Args, "--resume="+last.SessionID)
 		assert.NotContains(t, fake.Last().Args, "--continue", "the explicit id wins")
+		assert.Positive(t, res.APIDuration)
+
+		// The record again as the retry of the same session: Claude Code counts
+		// the API time of the session whole, and none of it is new.
+		r.SetSession(last.SessionID)
+		retry, err := r.Run(t.Context(), "What number?")
+		require.NoError(t, err)
+		assert.Zero(t, retry.APIDuration)
 	})
 
 	t.Run("continue the latest session of the dir", func(t *testing.T) {
@@ -292,6 +402,43 @@ func TestCLIRunnerCodex(t *testing.T) {
 		assert.NotEmpty(t, sessionLog(t, r))
 	})
 
+	t.Run("a second run with --continue is of the runner's own thread", func(t *testing.T) {
+		// The judge's retry: the thread's count is whole again.
+		fake := codextest.Install(t, "exec-resume")
+		r := newCLIRunner(t, agentkit.Codex, "gpt-6-luna")
+		r.ContinueSession = true
+		first, err := r.Run(t.Context(), "What number?")
+		require.NoError(t, err)
+		assert.Contains(t, fake.Last().Args, "--last")
+		require.Positive(t, first.Usage.Total())
+
+		second, err := r.Run(t.Context(), "What number?")
+		require.NoError(t, err)
+		assert.NotContains(t, fake.Last().Args, "--last")
+		assert.Contains(t, fake.Last().Args, first.Session)
+		assert.Zero(t, second.Usage.Total(), "nothing new was spent")
+	})
+
+	t.Run("a run stopped before its count is not on a model without a price", func(t *testing.T) {
+		codextest.Hang(t, "exec-cancel")
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		r := newCLIRunner(t, agentkit.Codex, "gpt-6-luna")
+		var logged []string
+		r.Log = slog.New(&onRecord{fn: func(rec slog.Record) {
+			logged = append(logged, rec.Message)
+			if rec.Message == "codex tool" {
+				cancel()
+			}
+		}})
+		res, err := r.Run(ctx, "hi")
+		assert.Equal(t, [2]string{reviewer.RunStatusCancelled, reviewer.RunReasonCancelled}, outcome(err))
+		require.NotNil(t, res)
+		assert.Equal(t, agentkit.Unknown, res.Cost.Source)
+		assert.NotContains(t, logged, noPriceMsg)
+		assert.Contains(t, logged, "codex stopped before it told its spending: the cost is recorded as 0")
+	})
+
 	t.Run("full access in a container", func(t *testing.T) {
 		fake := codextest.Install(t, "exec-ok")
 		r := newCLIRunner(t, agentkit.Codex, "gpt-6-luna")
@@ -337,6 +484,24 @@ func TestCLIRunnerOpencode(t *testing.T) {
 		assert.NotContains(t, fake.Last().Args, "--auto")
 	})
 
+	t.Run("a resumed session", func(t *testing.T) {
+		rec, err := opencodetest.Load("run-resume")
+		require.NoError(t, err)
+		var step struct {
+			SessionID string `json:"sessionID"`
+		}
+		readRecord(t, rec, "step_finish", &step)
+		require.NotEmpty(t, step.SessionID)
+		fake := opencodetest.Install(t, "run-resume")
+		r := newCLIRunner(t, agentkit.Opencode, model)
+		r.SetSession(step.SessionID)
+		res, err := r.Run(t.Context(), "What number?")
+		require.NoError(t, err)
+		assert.Equal(t, step.SessionID, res.Session)
+		assert.Positive(t, res.Usage.Total())
+		assert.Contains(t, strings.Join(fake.Last().Args, " "), step.SessionID)
+	})
+
 	t.Run("a checkout that ships opencode's config is refused", func(t *testing.T) {
 		fake := opencodetest.Install(t, "run-ok")
 		r := newCLIRunner(t, agentkit.Opencode, model)
@@ -371,6 +536,37 @@ func TestRunReason(t *testing.T) {
 	assert.Equal(t, reviewer.RunReasonAuth, runReason(&agentkit.Failure{Reason: agentkit.Auth}))
 	assert.Equal(t, reviewer.RunReasonCancelled, runReason(context.Canceled))
 	assert.Equal(t, reviewer.RunReasonTimeout, runReason(context.DeadlineExceeded))
+	// A stopped container, with a refusal of the provider left in the stream.
+	assert.Equal(t, reviewer.RunReasonCancelled, runReason(fmt.Errorf("%w: %w",
+		&agentkit.Failure{Reason: agentkit.Billing}, &agentkit.ExitError{Code: 143, Signal: true})))
+}
+
+func TestLogResultOfAUsedUpPlan(t *testing.T) {
+	var out bytes.Buffer
+	r := newCLIRunner(t, agentkit.Claude, "opus")
+	r.Log = slog.New(slog.NewTextHandler(&out, nil))
+	reset := time.Date(2026, 12, 25, 18, 0, 0, 0, time.UTC)
+	err := reviewer.WithRunReason(reviewer.RunReasonBilling, &agentkit.Failure{Reason: agentkit.Quota, ResetAt: reset})
+	r.logResult(t.Context(), &Result{}, err)
+	assert.Contains(t, out.String(), "reason=billing")
+	assert.Contains(t, out.String(), "failure="+string(agentkit.Quota), "wait, not top up")
+	assert.Contains(t, out.String(), "resetAt=2026-12-25T18:00:00.000Z")
+}
+
+// hungProvider answers nothing until its context is done.
+type hungProvider struct{ direct.LLMProvider }
+
+func (hungProvider) Complete(ctx context.Context, _ direct.Request) (direct.Response, error) {
+	<-ctx.Done()
+	return direct.Response{}, ctx.Err()
+}
+func (hungProvider) Pricing() agentkit.Price { return agentkit.Price{} }
+func (hungProvider) Model() string           { return "m" }
+
+func TestDirectRunnerTimeout(t *testing.T) {
+	r := &DirectRunner{Provider: hungProvider{}, Dir: t.TempDir(), Timeout: 100 * time.Millisecond, Log: slog.New(slog.DiscardHandler)}
+	_, err := r.Run(t.Context(), "review")
+	assert.Equal(t, [2]string{reviewer.RunStatusTimeout, reviewer.RunReasonTimeout}, outcome(err))
 }
 
 func TestResultToModelInfo(t *testing.T) {

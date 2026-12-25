@@ -102,6 +102,15 @@ func TestNewProviderOpenAIRouting(t *testing.T) {
 	}
 }
 
+func TestSendsEffort(t *testing.T) {
+	require.True(t, SendsEffort(ProviderOpenAI, ""))
+	require.True(t, SendsEffort("OpenAI", "https://api.openai.com/v1"))
+	require.False(t, SendsEffort(ProviderOpenAI, "https://llm.example.com/v1"), "a proxy speaks chat completions")
+	require.False(t, SendsEffort("OpenAI-Compat", ""))
+	require.True(t, SendsEffort(ProviderAnthropic, "https://llm.example.com"))
+	require.True(t, SendsEffort("", ""), "deepseek is the default")
+}
+
 func TestResponsesProviderRebuildsWithoutRaw(t *testing.T) {
 	// After compaction the loop drops Raw: the turn is rebuilt from neutral fields.
 	items := toResponsesInput(Request{Messages: []Message{

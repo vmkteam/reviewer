@@ -4,8 +4,6 @@ import (
 	"cmp"
 	"encoding/json"
 	"fmt"
-	"os"
-	"path/filepath"
 	"time"
 
 	"reviewsrv/pkg/rest"
@@ -46,7 +44,7 @@ func WriteReviewSkeleton(dir string, cfg *Config) error {
 	if err != nil {
 		return fmt.Errorf("marshal review skeleton: %w", err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, "review.json"), data, 0o644); err != nil {
+	if err := reviewer.WriteArtifact(dir, "review.json", data); err != nil {
 		return fmt.Errorf("write review skeleton: %w", err)
 	}
 	return nil

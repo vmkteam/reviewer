@@ -172,11 +172,20 @@ const apiBaseURLPlaceholder = computed(() => PROVIDER_BASE_URL[entity.apiProvide
 
 // Effort is honoured by the claude/codex CLIs and by the direct runner's
 // anthropic/openai/deepseek providers (DeepSeek maps medium/xhigh to high
-// itself); opencode and openai-compat ignore it. Supported levels vary by model
-// (e.g. gpt-5.5 stops at xhigh).
-const effortUsed = computed(
-  () => entity.runner !== 'opencode' && !(entity.runner === 'direct' && entity.apiProvider === 'openai-compat'),
-)
+// itself); opencode and openai-compat ignore it, and so does openai behind a
+// proxy (direct.SendsEffort). Supported levels vary by model (e.g. gpt-5.5 stops
+// at xhigh).
+const effortUsed = computed(() => {
+  if (entity.runner === 'opencode') return false
+  if (entity.runner !== 'direct') return true
+  if (entity.apiProvider === 'openai') return isOpenAIEndpoint(entity.apiBaseURL)
+  return entity.apiProvider !== 'openai-compat'
+})
+
+function isOpenAIEndpoint(baseURL?: string): boolean {
+  if (!baseURL) return true
+  return URL.parse(baseURL)?.hostname === 'api.openai.com'
+}
 
 onMounted(() => {
   if (props.id) load(parseInt(props.id))

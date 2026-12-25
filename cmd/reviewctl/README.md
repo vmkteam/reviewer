@@ -23,11 +23,17 @@ The CLI runners — `claude`, `codex`, `opencode` — run through
 [agentkit](https://github.com/vmkteam/agentkit). The reviewed checkout is
 untrusted, so they ignore the agent config it ships:
 
-- `claude` and `opencode` run isolated: no settings, `CLAUDE.md`, hooks, MCP
-  servers, memory or plugins of the project or the machine. For `claude` that
-  includes `~/.claude/settings.json`: its `apiKeyHelper`, `env` block (a base
-  URL, Bedrock or Vertex switches) and `model` do not apply — give the key and
-  the switches as environment variables.
+- `claude` runs isolated: no settings, `CLAUDE.md`, hooks, MCP servers, memory
+  or plugins of the project or the machine. That includes
+  `~/.claude/settings.json`: its `apiKeyHelper`, `env` block (a base URL,
+  Bedrock or Vertex switches), `model` and permission rules do not apply — give
+  the key and the switches as environment variables, and rules of your own as a
+  managed policy (`/etc/claude-code/managed-settings.json`). reviewctl itself
+  denies `git push`, `git commit`, `ssh`, `sudo`, `su`, reading `.env` and
+  wakeups the agent sets for itself.
+- `opencode` runs without the config of the project and without what it borrows
+  from Claude Code. Your own opencode config stays, its MCP servers and plugins
+  included: in CI keep it to what a review of untrusted code may use.
 - `codex` reads no project config in an untrusted directory; your
   `config.toml` and the project's `AGENTS.md` stay.
 - `opencode` keeps your `OPENCODE_CONFIG_CONTENT` (it must be a JSON object)
@@ -54,9 +60,9 @@ Most flags have an environment-variable default for CI.
 | `--dir` | `$REVIEW_DIR` | `.` | Working directory with review files |
 | `--verbose` | `$REVIEW_VERBOSE` | `false` | Verbose output |
 | `--session` | — | — | Session ID of the CLI runner to resume (reuses prompt cache); wins over `--continue` |
-| `--continue` | — | `false` | Continue the latest session of the CLI runner in `--dir` (codex: `exec resume --last`) |
+| `--continue` | — | `false` | Continue the latest session of the CLI runner in `--dir` (codex: `exec resume --last`; Codex reports the whole thread, so what it spent before this review is in its cost too) |
 | `--debug-upload` | `$REVIEW_DEBUG_UPLOAD` | `false` | Always upload artifacts to `/v1/upload/debug/` (failures upload regardless) |
-| `--timeout` | `$REVIEW_TIMEOUT` | `30m` | Per-run timeout (and per panel member/judge); `0` = no timeout |
+| `--timeout` | `$REVIEW_TIMEOUT` | `30m` | Timeout of a run: a review, its Step 2 retry, a panel member, the judge; `0` = no timeout |
 
 ### Runner overrides (otherwise taken from the runner profile)
 

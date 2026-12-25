@@ -256,7 +256,7 @@ Besides HTTP and DB-pool metrics, `/metrics` (Prometheus) exposes the outcome of
 | `reviewer_run_cost_usd_total` | `project`, `runner`, `status` | Dollars spent by runs, failed ones included |
 
 - `status`: `ok` \| `failed` \| `cancelled` (the CI job was cancelled — not a failure) \| `timeout`.
-- `reason` (for `failed`): `billing` (provider credit balance exhausted), `auth`, `rate_limit`, `api_error` (provider 5xx / overload / dropped stream, after retries), `max_rounds`, `truncated`, `not_submitted` (the last three from the `direct` runner), `other`.
+- `reason` (for `failed`): `billing` (the credit balance is exhausted or the plan's limit is used up: the run's log says which, as `failure=billing` or `failure=quota`, and for a limit when it resets, `resetAt`), `auth`, `rate_limit`, `api_error` (provider 5xx / overload / dropped stream, after retries), `max_rounds`, `truncated`, `not_submitted` (the last three from the `direct` runner), `other`.
 - `project` is the project title (`unknown` for an unknown key); a runner outside `claude`/`opencode`/`codex`/`direct` is `other`.
 
 Alerting examples:

@@ -7,7 +7,7 @@ cost and a classified failure. agentkit's API is still `v0.x`.
 
 **Status (2026-12-25):** on a released agentkit (`v0.1.1`), no `replace`. Phases 0–3 are written, the build, lint and
 tests are green, `-race` included. The live run on a local stand passed on 2026-12-12 on an earlier agentkit (below); it
-is repeated before the merge (phase 4).
+was repeated on `v0.1.1` on 2026-12-25 for Claude Code and Codex: a panel of the two with a judge reviewed this change.
 
 What changed in agentkit after that live run and reaches reviewctl without a compile error:
 
@@ -24,7 +24,8 @@ What changed in agentkit after that live run and reaches reviewctl without a com
 - An operator's `OPENCODE_CONFIG_CONTENT` whose agent `build` has a field opencode does not take is `ErrConfig` before
   the start, when the run has rules of its own.
 - A run of Claude Code whose agent sets itself a wakeup waits for it up to an hour with its answer ready — longer than
-  the 30 minutes of a run. `claude.Options.NoBackgroundTasks` takes the wakeups away; not used yet.
+  the 30 minutes of a run. The runner denies the two tools that set one (`claudeDenied`); background commands and
+  subagents stay.
 - A model that starts with `-` is an error of the spec.
 
 ## Goal
@@ -56,7 +57,7 @@ passed for each CLI runner, a Step 2 retry included.
 | `Model`, `Effort`, `Dir` | `Model`, `Effort`, `Dir` |
 | `SessionID` / `SetSession` | `Session`; `Spent` — what the previous run of the same session spent (F-1) |
 | `ContinueSession` (`--continue`) | `Continue` — added to agentkit (D-5) |
-| `runnerTimeout` (30 min) | `Timeout` |
+| `runnerTimeout` (30 min) | `Timeout`, from `--timeout` (30 min by default) |
 | `reviewer.ChildEnv(...)` | `Exec: agentkit.Host{Env: reviewer.ChildEnv()}` |
 | `Token` → `ANTHROPIC_API_KEY` / `OPENAI_API_KEY` (never read by `codex exec`: now `CODEX_API_KEY`, `codex.KeyEnv`), `TrackerToken` → `REVIEW_TRACKER_TOKEN`, operator's env wins (`credEnv`) | `Env`, filled by `credEnv` as today: agentkit's `Spec.Env` wins over the environment, so the "operator's env wins" rule stays the reviewer's |
 | Claude: `--permission-mode bypassPermissions` | `Access: agentkit.Write` |
@@ -183,18 +184,13 @@ scope.
 - The CLIs in the CI images: agentkit `v0.1.x` is tested on Claude Code 2.1.358,
   Codex 0.180.0 and opencode 2.5.1; the oldest it supports are 2.1.280, 0.175.0
   and 2.5.1. An older opencode is refused, the other two are a warning in the log.
-- **The base image is released together with reviewctl.** `vmkteam/claude-ci`
-  0.2.0 has opencode 1.18.32 (refused) and Codex 0.156.1, and keeps its Claude
-  Code settings in `~/.claude/settings.json`, which an isolated run does not
-  read (D-2): the `deny` rules for `git push`, `git commit`, `ssh`, `sudo` and
-  `.env` would stop working without a word. The next release of the image has
-  the tested versions and the settings as Claude Code's managed policy, which
-  applies to every run
-  ([docker-claude-ci#2](https://github.com/vmkteam/docker-claude-ci/pull/2),
-  merged 2026-12-25, not released yet).
-  On that image reviewctl up to v0.3.3 fails with opencode, whose 2.x has no
-  `--dir`. So: the image, reviewctl right after it, then the CI images are
-  rebuilt.
+- **The base image.** `vmkteam/claude-ci` 0.3.0 (2026-12-25) has the tested
+  versions and the Claude Code settings as a managed policy, which applies to an
+  isolated run. 0.2.0 has opencode 1.18.32 (refused), Codex 0.156.1 and the
+  settings in `~/.claude/settings.json`, which such a run does not read (D-2):
+  its `deny` rules are the runner's own now (`claudeDenied`), its `env` block
+  and output style are not. reviewctl up to v0.3.3 works on 0.3.0 with Claude
+  Code and Codex and fails with opencode, whose 2.x has no `--dir`.
 
 **Local stand, 2026-12-12.** reviewsrv and Postgres from `docker-compose.yml`, a
 scratch Go repository with a planted-bug branch, no GitLab (MR comments not

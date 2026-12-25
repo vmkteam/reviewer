@@ -80,7 +80,8 @@ func NewProvider(cfg ProviderConfig) (LLMProvider, error) {
 		// OpenAI itself goes through the Responses API: GPT-6 tool use with
 		// reasoning needs it, and chat completions rejects max_tokens on gpt-5+.
 		// A custom base URL (Azure, LiteLLM and other proxies) may only speak
-		// chat completions, so it keeps that protocol, like openai-compat.
+		// chat completions, so it keeps that protocol, like openai-compat, and
+		// gets no effort (SendsEffort).
 		if provider == ProviderOpenAI && isOpenAIEndpoint(cfg.BaseURL) {
 			return NewResponsesProvider(oc)
 		}
@@ -91,6 +92,19 @@ func NewProvider(cfg ProviderConfig) (LLMProvider, error) {
 	default:
 		return nil, fmt.Errorf("unknown provider %q", cfg.Provider)
 	}
+}
+
+// SendsEffort reports whether the provider NewProvider builds for these settings
+// passes a reasoning effort on: an OpenAI-compatible endpoint may reject the
+// field, and OpenAI behind a proxy is one.
+func SendsEffort(provider, baseURL string) bool {
+	switch strings.ToLower(provider) {
+	case ProviderOpenAICompat:
+		return false
+	case ProviderOpenAI:
+		return isOpenAIEndpoint(baseURL)
+	}
+	return true
 }
 
 // isOpenAIEndpoint reports whether baseURL is OpenAI's own API (the default when

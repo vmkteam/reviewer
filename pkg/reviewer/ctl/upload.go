@@ -186,7 +186,7 @@ func WriteReviewJSON(dir string, draft *rest.ReviewDraft) error {
 	if err != nil {
 		return fmt.Errorf("marshal review.json: %w", err)
 	}
-	return os.WriteFile(filepath.Join(dir, "review.json"), data, 0o644)
+	return reviewer.WriteArtifact(dir, "review.json", data)
 }
 
 // DebugMeta carries reviewctl run metadata uploaded alongside artifacts.
@@ -332,7 +332,7 @@ func CollectDebugArtifacts(dir string) map[string][]byte {
 	out := make(map[string][]byte, len(reviewArtifactFiles)+len(reviewTypeByPrefix))
 
 	for _, name := range reviewArtifactFiles {
-		if data, err := os.ReadFile(filepath.Join(dir, name)); err == nil {
+		if data, err := reviewer.ReadArtifact(dir, name); err == nil {
 			out[name] = data
 		}
 	}
@@ -342,7 +342,7 @@ func CollectDebugArtifacts(dir string) map[string][]byte {
 		return out
 	}
 	for _, path := range mdFiles {
-		if data, err := os.ReadFile(path); err == nil {
+		if data, err := reviewer.ReadArtifact(dir, filepath.Base(path)); err == nil {
 			out[filepath.Base(path)] = data
 		}
 	}
@@ -356,14 +356,18 @@ func CollectDebugArtifacts(dir string) map[string][]byte {
 // run's output as if it were part of the codebase under review — a leftover
 // review.html even anchors the model on the PREVIOUS review's findings. Best-effort:
 // absent files are fine; any real removal errors are joined and returned for logging.
+// Every R*.md goes, links too: one the checkout ships would be read as a review
+// body, or written through.
 func CleanReviewArtifacts(dir string) error {
 	paths := []string{filepath.Join(dir, reviewer.ReviewArtifactHTML)} // rendered post-upload, not in reviewArtifactFiles (debug bundles don't need it)
 	for _, name := range reviewArtifactFiles {
 		paths = append(paths, filepath.Join(dir, name))
 	}
-	if mdFiles, err := FindMDFiles(dir); err == nil {
-		for _, p := range mdFiles {
-			paths = append(paths, p)
+	if entries, err := os.ReadDir(dir); err == nil {
+		for _, e := range entries {
+			if reviewTypeOf(e.Name()) != "" && !e.IsDir() {
+				paths = append(paths, filepath.Join(dir, e.Name()))
+			}
 		}
 	}
 
@@ -385,20 +389,26 @@ func FindMDFiles(dir string) (map[string]string, error) {
 
 	result := make(map[string]string)
 	for _, e := range entries {
-		if e.IsDir() {
+		if !e.Type().IsRegular() {
 			continue
 		}
-		name := e.Name()
-		if !strings.HasSuffix(name, ".md") {
-			continue
-		}
-		for prefix, reviewType := range reviewTypeByPrefix {
-			if strings.HasPrefix(name, prefix+".") {
-				result[reviewType] = filepath.Join(dir, name)
-				break
-			}
+		if reviewType := reviewTypeOf(e.Name()); reviewType != "" {
+			result[reviewType] = filepath.Join(dir, e.Name())
 		}
 	}
 
 	return result, nil
+}
+
+// reviewTypeOf is the review type of an R*.md name, or "" when it is not one.
+func reviewTypeOf(name string) string {
+	if !strings.HasSuffix(name, ".md") {
+		return ""
+	}
+	for prefix, reviewType := range reviewTypeByPrefix {
+		if strings.HasPrefix(name, prefix+".") {
+			return reviewType
+		}
+	}
+	return ""
 }

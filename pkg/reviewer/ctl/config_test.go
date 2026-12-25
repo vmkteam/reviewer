@@ -72,6 +72,16 @@ func TestConfigResolveDefaults(t *testing.T) {
 	}
 }
 
+func TestConfigDefaultEffortIsWhatTheProviderSends(t *testing.T) {
+	c := Config{Runner: runner.RunnerDirect, APIProvider: "openai", APIBaseURL: "https://llm.example.com/v1", Model: "m"}
+	c.ResolveDefaults()
+	assert.Empty(t, c.Effort, "OpenAI behind a proxy gets none")
+
+	c = Config{Runner: runner.RunnerDirect, APIProvider: "Anthropic"}
+	c.ResolveDefaults()
+	assert.Equal(t, "claude-opus-5-6", c.Model, "a provider's name is case-insensitive, as in direct.NewProvider")
+}
+
 func TestConfigHasGitLab(t *testing.T) {
 	tests := []struct {
 		name string

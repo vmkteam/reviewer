@@ -64,7 +64,7 @@ func main() {
 	pf.StringVar(&cfg.ExternalID, "external-id", os.Getenv("CI_MERGE_REQUEST_IID"), "external ID")
 	pf.StringVar(&cfg.DiffBaseSHA, "diff-base-sha", os.Getenv("CI_MERGE_REQUEST_DIFF_BASE_SHA"), "diff base SHA")
 	pf.StringVar(&cfg.SessionID, "session", "", "session ID of the CLI runner to resume (reuses prompt cache); wins over --continue")
-	pf.BoolVar(&cfg.ContinueSession, "continue", false, "continue the latest session of the CLI runner in --dir")
+	pf.BoolVar(&cfg.ContinueSession, "continue", false, "continue the latest session of the CLI runner in --dir; Codex reports the whole thread, so what it spent earlier is in the review's cost too")
 	pf.BoolVar(&cfg.DebugUpload, "debug-upload", ctl.EnvBool("REVIEW_DEBUG_UPLOAD", false), "always upload artifacts to /v1/upload/debug/ (failures upload regardless)")
 	pf.BoolVar(&cfg.AllowDangerousPermissions, "allow-dangerous-permissions", ctl.EnvBool("REVIEW_ALLOW_DANGEROUS_PERMISSIONS", true), "pass --auto to opencode, auto-approving permission prompts (default true; required for unattended CI)")
 	pf.StringVar(&cfg.CodexSandbox, "codex-sandbox", os.Getenv("REVIEW_CODEX_SANDBOX"), "codex --sandbox mode: workspace-write (default) | read-only | danger-full-access (for containers, where codex's bubblewrap sandbox can't start)")
@@ -74,7 +74,7 @@ func main() {
 	pf.StringVar(&multiRaw, "multi", os.Getenv("REVIEW_MULTI"), "local multi-review panel: comma-separated runner:model members (e.g. codex:gpt-6-sol,opencode:deepseek-v4); bypasses server config, uses ambient credentials")
 	pf.StringVar(&judgeRaw, "judge", os.Getenv("REVIEW_JUDGE"), "multi-review judge runner:model (e.g. claude:opus); with >=2 --multi members, fuses them into one review")
 	pf.IntVar(&cfg.MaxRounds, "max-rounds", ctl.EnvInt(envMaxRounds, 0), "direct runner round budget (0 = default 60); overrides the runner profile")
-	pf.DurationVar(&cfg.Timeout, "timeout", ctl.EnvDuration("REVIEW_TIMEOUT", 30*time.Minute), "per-member/judge run timeout (e.g. 30m, 1h); 0 = no timeout")
+	pf.DurationVar(&cfg.Timeout, "timeout", ctl.EnvDuration("REVIEW_TIMEOUT", 30*time.Minute), "timeout of a run: a review, a panel member, the judge (e.g. 30m, 1h); 0 = no timeout")
 	// --multi/--judge are local debug overrides (ambient creds, bypass the server
 	// panel config). Keep them working but hidden so they don't become a stable CLI
 	// contract — production multi-review is driven by the project's runner profiles.
@@ -304,6 +304,7 @@ func buildCLIRunner(cfg *ctl.Config, log *slog.Logger) (runner.ReviewRunner, err
 		ContinueSession: cfg.ContinueSession,
 		Token:           cfg.Token,
 		TrackerToken:    cfg.TrackerToken,
+		Timeout:         cfg.Timeout,
 		Log:             log,
 	}
 	switch r.Harness {
@@ -372,6 +373,7 @@ func buildDirectRunner(cfg *ctl.Config, log *slog.Logger) (runner.ReviewRunner, 
 		MaxRounds:   cfg.MaxRounds,
 		CompactAt:   direct.DefaultCompactAt(cfg.APIProvider),
 		Tracker:     tracker,
+		Timeout:     cfg.Timeout,
 		Log:         log,
 	}, nil
 }
