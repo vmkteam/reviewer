@@ -59,7 +59,7 @@ func TestConfigResolveDefaults(t *testing.T) {
 		{"direct+openai has no default model", runner.RunnerDirect, "openai", "", "", "", "xhigh"},
 		{"direct+deepseek has no default model", runner.RunnerDirect, "deepseek", "", "", "", "xhigh"},
 		{"direct+openai-compat gets no effort", runner.RunnerDirect, "openai-compat", "m", "", "m", ""},
-		{"codex pins a default model", runner.RunnerCodex, "", "", "", "gpt-6-sol", "xhigh"},
+		{"codex pins a default model", runner.RunnerCodex, "", "", "", "gpt-6.3-astra", "xhigh"},
 		{"codex explicit model preserved", runner.RunnerCodex, "", "gpt-5.5", "", "gpt-5.5", "xhigh"},
 	}
 	for _, tt := range tests {

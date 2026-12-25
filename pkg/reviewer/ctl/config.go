@@ -175,7 +175,7 @@ func (c *Config) ResolveDefaults() {
 	// predictable model and the cost is estimated from tokens against the price
 	// table (an empty model leaves cost at 0). Override with --model.
 	if c.Runner == runner.RunnerCodex && c.Model == "" {
-		c.Model = "gpt-6-sol"
+		c.Model = "gpt-6.3-astra"
 	}
 	// A review is worth more thinking than the models do on their own: their
 	// defaults differ and go down with new versions ("medium" on Opus 5.6, "low"
